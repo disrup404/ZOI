@@ -171,7 +171,11 @@ class MainActivity : ComponentActivity() {
                                 val detail = try {
                                     JSONObject(errorBody).optString("detail").ifBlank { "HTTP $errorCode" }
                                 } catch (_: Exception) { "HTTP $errorCode" }
-                                Toast.makeText(this@MainActivity, "Jane couldn't generate speech: $detail", Toast.LENGTH_LONG).show()
+                                android.app.AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("Jane's voice error")
+                                    .setMessage(detail)
+                                    .setPositiveButton("OK", null)
+                                    .show()
                             }
                         }
                         null
