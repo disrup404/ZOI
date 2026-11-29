@@ -338,25 +338,22 @@ async def text_to_speech(payload: TTSRequest, request: Request):
                 provider_message or "No error message returned",
             )
 
+            # Keep the response short enough to remain readable in the existing
+            # Android Toast. The full provider message remains available in Render logs.
             if status_code in (401, 403):
-                diagnostic = "ElevenLabs rejected the API key or the key does not have permission to use this voice."
+                diagnostic = "ElevenLabs API key rejected or missing permissions."
             elif status_code == 404:
-                diagnostic = "ElevenLabs could not find this voice ID. Check the ELEVENLABS_VOICE_ID setting."
+                diagnostic = "ElevenLabs voice ID not found."
             elif status_code == 422:
-                diagnostic = "ElevenLabs rejected the voice or audio-generation settings."
+                diagnostic = "ElevenLabs rejected the voice settings."
             elif status_code == 429:
-                diagnostic = "ElevenLabs rate limit or account quota was reached. Check the account's usage and credits."
+                diagnostic = "ElevenLabs quota or rate limit reached."
             elif status_code >= 500:
-                diagnostic = "ElevenLabs is currently failing to generate audio. Try again later."
+                diagnostic = "ElevenLabs service error. Try again later."
             else:
-                diagnostic = "ElevenLabs rejected Jane's audio-generation request."
+                diagnostic = f"ElevenLabs request rejected (HTTP {status_code})."
 
-            if provider_message:
-                diagnostic += f" Provider details: {provider_message}"
-            raise HTTPException(
-                status_code=502,
-                detail=f"{diagnostic} (ElevenLabs HTTP {status_code})",
-            )
+            raise HTTPException(status_code=502, detail=diagnostic)
 
         async def audio_stream():
             try:
