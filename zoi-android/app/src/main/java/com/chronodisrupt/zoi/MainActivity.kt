@@ -10,6 +10,7 @@ import android.provider.AlarmClock
 import android.provider.OpenableColumns
 import android.widget.Toast
 import android.media.MediaPlayer
+import android.media.AudioAttributes
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -152,12 +153,27 @@ class MainActivity : ComponentActivity() {
         httpClient.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Log.w("JaneVoice", "elevenlabs_request_failed", e)
+                mainHandler.post {
+                    if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                        Toast.makeText(this@MainActivity, "Jane's voice service couldn't be reached. Check your connection.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
 
             override fun onResponse(call: Call, response: Response) {
                 val audioBytes = response.use {
                     if (!it.isSuccessful) {
-                        Log.w("JaneVoice", "elevenlabs_http_error status=" + it.code + " body=" + (it.body?.string()?.take(300) ?: ""))
+                        val errorCode = it.code
+                        val errorBody = it.body?.string().orEmpty()
+                        Log.w("JaneVoice", "elevenlabs_http_error status=$errorCode body=${errorBody.take(500)}")
+                        mainHandler.post {
+                            if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                                val detail = try {
+                                    JSONObject(errorBody).optString("detail").ifBlank { "HTTP $errorCode" }
+                                } catch (_: Exception) { "HTTP $errorCode" }
+                                Toast.makeText(this@MainActivity, "Jane couldn't generate speech: $detail", Toast.LENGTH_LONG).show()
+                            }
+                        }
                         null
                     } else {
                         it.body?.bytes()
@@ -166,6 +182,9 @@ class MainActivity : ComponentActivity() {
 
                 if (audioBytes.isEmpty()) {
                     Log.w("JaneVoice", "elevenlabs_returned_empty_audio")
+                    mainHandler.post {
+                        if (generation == speechGeneration) Toast.makeText(this@MainActivity, "Jane's voice service returned empty audio.", Toast.LENGTH_LONG).show()
+                    }
                     return
                 }
 
@@ -174,6 +193,9 @@ class MainActivity : ComponentActivity() {
                     audioFile.writeBytes(audioBytes)
                 } catch (e: IOException) {
                     Log.w("JaneVoice", "could_not_cache_voice_audio", e)
+                    mainHandler.post {
+                        if (generation == speechGeneration) Toast.makeText(this@MainActivity, "Jane couldn't prepare the voice audio.", Toast.LENGTH_LONG).show()
+                    }
                     return
                 }
 
@@ -186,9 +208,17 @@ class MainActivity : ComponentActivity() {
                         releaseCurrentPlayer()
                         val player = MediaPlayer()
                         mediaPlayer = player
+                        player.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        player.setVolume(1.0f, 1.0f)
                         player.setDataSource(audioFile.absolutePath)
                         player.setOnPreparedListener {
                             if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                                Log.i("JaneVoice", "elevenlabs_playback_started bytes=${audioBytes.size}")
                                 it.start()
                             } else {
                                 it.release()
@@ -202,6 +232,7 @@ class MainActivity : ComponentActivity() {
                         }
                         player.setOnErrorListener { failedPlayer, what, extra ->
                             Log.w("JaneVoice", "audio_playback_error what=$what extra=$extra")
+                            Toast.makeText(this@MainActivity, "Jane received audio but Android couldn't play it (error $what).", Toast.LENGTH_LONG).show()
                             failedPlayer.release()
                             if (mediaPlayer === failedPlayer) mediaPlayer = null
                             audioFile.delete()
@@ -210,6 +241,7 @@ class MainActivity : ComponentActivity() {
                         player.prepareAsync()
                     } catch (e: Exception) {
                         Log.w("JaneVoice", "audio_player_setup_failed", e)
+                        Toast.makeText(this@MainActivity, "Jane's audio player failed: ${e.localizedMessage ?: "unknown error"}", Toast.LENGTH_LONG).show()
                         releaseCurrentPlayer()
                         audioFile.delete()
                     }
