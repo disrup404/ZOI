@@ -300,12 +300,62 @@ async def text_to_speech(payload: TTSRequest, request: Request):
         upstream = await request.app.state.http_client.send(upstream_request, stream=True)
         if upstream.is_error:
             status_code = upstream.status_code
-            await upstream.aread()
+            error_bytes = await upstream.aread()
             await upstream.aclose()
-            logger.warning("elevenlabs_tts_failed status=%s", status_code)
+
+            # ElevenLabs returns structured errors, but the old handler discarded
+            # the response body and left the Android app with an unhelpful message.
+            provider_message = ""
+            try:
+                error_data = json.loads(error_bytes.decode("utf-8", errors="replace"))
+                detail_data = error_data.get("detail", error_data.get("error", error_data))
+                if isinstance(detail_data, dict):
+                    provider_message = (
+                        detail_data.get("message")
+                        or detail_data.get("detail")
+                        or detail_data.get("status")
+                        or ""
+                    )
+                    if isinstance(provider_message, dict):
+                        provider_message = provider_message.get("message") or str(provider_message)
+                elif isinstance(detail_data, list):
+                    provider_message = "; ".join(
+                        str(item.get("message") or item.get("msg") or item)
+                        if isinstance(item, dict) else str(item)
+                        for item in detail_data
+                    )
+                elif isinstance(detail_data, str):
+                    provider_message = detail_data
+            except (ValueError, TypeError, AttributeError):
+                provider_message = error_bytes.decode("utf-8", errors="replace").strip()
+
+            # Keep diagnostics short and prevent control characters from making
+            # the Android toast or server logs unreadable.
+            provider_message = " ".join(str(provider_message).split())[:300]
+            logger.warning(
+                "elevenlabs_tts_failed status=%s provider_message=%r",
+                status_code,
+                provider_message or "No error message returned",
+            )
+
+            if status_code in (401, 403):
+                diagnostic = "ElevenLabs rejected the API key or the key does not have permission to use this voice."
+            elif status_code == 404:
+                diagnostic = "ElevenLabs could not find this voice ID. Check the ELEVENLABS_VOICE_ID setting."
+            elif status_code == 422:
+                diagnostic = "ElevenLabs rejected the voice or audio-generation settings."
+            elif status_code == 429:
+                diagnostic = "ElevenLabs rate limit or account quota was reached. Check the account's usage and credits."
+            elif status_code >= 500:
+                diagnostic = "ElevenLabs is currently failing to generate audio. Try again later."
+            else:
+                diagnostic = "ElevenLabs rejected Jane's audio-generation request."
+
+            if provider_message:
+                diagnostic += f" Provider details: {provider_message}"
             raise HTTPException(
                 status_code=502,
-                detail="ElevenLabs could not generate Jane's voice. Check the voice ID, API key permissions and available credits.",
+                detail=f"{diagnostic} (ElevenLabs HTTP {status_code})",
             )
 
         async def audio_stream():
