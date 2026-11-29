@@ -9,6 +9,8 @@ import android.provider.ContactsContract
 import android.provider.AlarmClock
 import android.provider.OpenableColumns
 import android.widget.Toast
+import android.media.MediaPlayer
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -20,7 +22,6 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -47,6 +48,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -68,6 +70,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,23 +103,23 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private data class ChatMessage(val role: String, val content: String)
 
-class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrupt.zoi.LAUNCHED_AS_ASSISTANT"
     }
 
     private var speechRecognizer: SpeechRecognizer? = null
-    private var textToSpeech: TextToSpeech? = null
-    private var ttsReady = false
+    private var mediaPlayer: MediaPlayer? = null
+    @Volatile private var speechGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        textToSpeech = TextToSpeech(this, this)
         // Wake the Render backend while the user is opening Jane, rather than
         // making the first chat message pay the cold-start cost.
         warmBackend()
@@ -127,26 +130,117 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     onSpeak = { speak(it) },
                     onListen = { onText, onError -> startListening(onText, onError) },
                     onStopListening = { speechRecognizer?.stopListening() },
-                    onStopSpeaking = { textToSpeech?.stop() }
+                    onStopSpeaking = { stopSpeaking() }
                 )
             }
         }
     }
 
-    override fun onInit(status: Int) {
-        ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) textToSpeech?.language = Locale.getDefault()
+    private fun speak(text: String) {
+        val cleanText = text.trim().take(5000)
+        if (cleanText.isEmpty()) return
+        val generation = ++speechGeneration
+        releaseCurrentPlayer()
+
+        val requestBody = JSONObject().put("text", cleanText).toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url("$API_BASE_URL/v1/tts")
+            .post(requestBody)
+            .build()
+
+        httpClient.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                Log.w("JaneVoice", "elevenlabs_request_failed", e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val audioBytes = response.use {
+                    if (!it.isSuccessful) {
+                        Log.w("JaneVoice", "elevenlabs_http_error status=" + it.code + " body=" + (it.body?.string()?.take(300) ?: ""))
+                        null
+                    } else {
+                        it.body?.bytes()
+                    }
+                } ?: return
+
+                if (audioBytes.isEmpty()) {
+                    Log.w("JaneVoice", "elevenlabs_returned_empty_audio")
+                    return
+                }
+
+                val audioFile = File(cacheDir, "jane-voice-$generation.mp3")
+                try {
+                    audioFile.writeBytes(audioBytes)
+                } catch (e: IOException) {
+                    Log.w("JaneVoice", "could_not_cache_voice_audio", e)
+                    return
+                }
+
+                mainHandler.post {
+                    if (generation != speechGeneration || isFinishing || isDestroyed) {
+                        audioFile.delete()
+                        return@post
+                    }
+                    try {
+                        releaseCurrentPlayer()
+                        val player = MediaPlayer()
+                        mediaPlayer = player
+                        player.setDataSource(audioFile.absolutePath)
+                        player.setOnPreparedListener {
+                            if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                                it.start()
+                            } else {
+                                it.release()
+                                audioFile.delete()
+                            }
+                        }
+                        player.setOnCompletionListener {
+                            it.release()
+                            if (mediaPlayer === it) mediaPlayer = null
+                            audioFile.delete()
+                        }
+                        player.setOnErrorListener { failedPlayer, what, extra ->
+                            Log.w("JaneVoice", "audio_playback_error what=$what extra=$extra")
+                            failedPlayer.release()
+                            if (mediaPlayer === failedPlayer) mediaPlayer = null
+                            audioFile.delete()
+                            true
+                        }
+                        player.prepareAsync()
+                    } catch (e: Exception) {
+                        Log.w("JaneVoice", "audio_player_setup_failed", e)
+                        releaseCurrentPlayer()
+                        audioFile.delete()
+                    }
+                }
+            }
+        })
     }
 
-    private fun speak(text: String) {
-        if (ttsReady) {
-            textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "zoi-response")
+    private fun releaseCurrentPlayer() {
+        mediaPlayer?.let { player ->
+            try {
+                if (player.isPlaying) player.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                player.reset()
+                player.release()
+            } catch (_: Exception) {
+            }
         }
+        mediaPlayer = null
+    }
+
+    private fun stopSpeaking() {
+        speechGeneration++
+        releaseCurrentPlayer()
     }
 
     private fun startListening(onText: (String) -> Unit, onError: (String) -> Unit) {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            onError("Speech recognition isn't available on this phone.")
+            onError("Speech recognition isn't available on this phone. Check that a speech recognition service is installed.")
             return
         }
         speechRecognizer?.destroy()
@@ -160,7 +254,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onError(error: Int) {
-                    onError("I couldn't hear that clearly. Tap the microphone and try again.")
+                    val message = when (error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "The microphone audio failed. Check the microphone and try again."
+                        SpeechRecognizer.ERROR_CLIENT -> "The phone's speech recognizer stopped unexpectedly. Try the microphone again."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Jane doesn't have microphone permission."
+                        SpeechRecognizer.ERROR_NETWORK -> "Speech recognition couldn't reach its service. Check your connection."
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition timed out while connecting. Try again."
+                        SpeechRecognizer.ERROR_NO_MATCH -> "I couldn't make out the words. Try speaking a little more clearly."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "The phone's speech recognizer is busy. Wait a moment and try again."
+                        SpeechRecognizer.ERROR_SERVER -> "The speech recognition service returned an error. Try again shortly."
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't hear anything. Tap the microphone and speak."
+                        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "The speech service is receiving too many requests. Wait a moment."
+                        else -> "Speech recognition failed (code $error). Check your connection and speech service."
+                    }
+                    onError(message)
                 }
                 override fun onResults(results: Bundle?) {
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -174,14 +281,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
-            recognizer.startListening(intent)
+            try {
+                recognizer.startListening(intent)
+            } catch (e: Exception) {
+                onError("I couldn't start speech recognition: " + (e.localizedMessage ?: "unknown error") + ".")
+            }
         }
     }
 
     override fun onDestroy() {
         speechRecognizer?.destroy()
-        textToSpeech?.stop()
-        textToSpeech?.shutdown()
+        stopSpeaking()
         super.onDestroy()
     }
 }
@@ -320,15 +430,16 @@ private fun JaneChatScreen(
     }
     val assistantRoleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
         isDefaultAssistant = assistantRoleManager?.isRoleHeld(
             android.app.role.RoleManager.ROLE_ASSISTANT
         ) == true
-        Toast.makeText(
-            context,
-            if (isDefaultAssistant) "Jane is now your default assistant." else "Jane wasn't selected as the default assistant.",
-            Toast.LENGTH_LONG
-        ).show()
+        if (isDefaultAssistant) {
+            Toast.makeText(context, "Jane is now your default assistant.", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(context, "Android did not assign the assistant role. Opening Default apps settings instead.", Toast.LENGTH_LONG).show()
+            openAssistantSettings(context)
+        }
     }
     var notificationAccess by remember {
         mutableStateOf(JaneNotificationListener.hasNotificationAccess(context))
@@ -340,7 +451,14 @@ private fun JaneChatScreen(
         ActivityResultContracts.StartActivityForResult()
     ) {
         notificationAccess = JaneNotificationListener.hasNotificationAccess(context)
-        if (!notificationAccess) notificationContextEnabled = false
+        if (notificationAccess) {
+            notificationContextEnabled = true
+            preferences.edit().putBoolean("notification_context_enabled", true).apply()
+            Toast.makeText(context, "Notification access granted. Sharing with Jane is now ON.", Toast.LENGTH_LONG).show()
+        } else {
+            notificationContextEnabled = false
+            preferences.edit().putBoolean("notification_context_enabled", false).apply()
+        }
     }
     var wakeWordActive by remember { mutableStateOf(false) }
     var overlayActive by remember { mutableStateOf(false) }
@@ -730,7 +848,10 @@ private fun JaneChatScreen(
             payload.put("file_context", fileContextForRequest)
         }
 
-        if (notificationContextEnabled && JaneNotificationListener.hasNotificationAccess(context)) {
+        val canShareNotifications = notificationContextEnabled &&
+            JaneNotificationListener.hasNotificationAccess(context)
+        payload.put("notification_sharing_enabled", canShareNotifications)
+        if (canShareNotifications) {
             val notificationContext = JSONArray()
             JaneNotificationListener.recentNotifications().forEach { item ->
                 notificationContext.put(
@@ -924,15 +1045,17 @@ private fun JaneChatScreen(
                     onClick = {
                         val manager = assistantRoleManager
                         if (manager != null && manager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-                            assistantRoleLauncher.launch(
-                                manager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
-                            )
-                        } else {
                             try {
-                                context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                                assistantRoleLauncher.launch(
+                                    manager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
+                                )
                             } catch (_: Exception) {
-                                messages.add(ChatMessage("assistant", "This Android version doesn't expose the assistant selection screen. Check Settings for Default apps or Digital assistant app."))
+                                if (!openAssistantSettings(context)) {
+                                    messages.add(ChatMessage("assistant", "Android did not expose its assistant picker. Open Settings, then Apps, Default apps, and Digital assistant app."))
+                                }
                             }
+                        } else if (!openAssistantSettings(context)) {
+                            messages.add(ChatMessage("assistant", "Open Settings, then Apps, Default apps, and Digital assistant app to select Jane if Android lists her."))
                         }
                     },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
@@ -1130,7 +1253,14 @@ private fun JaneChatScreen(
                 }
             }
 
+            val chatListState = rememberLazyListState()
+            LaunchedEffect(messages.size, busy) {
+                withFrameNanos { }
+                val lastItem = chatListState.layoutInfo.totalItemsCount - 1
+                if (lastItem >= 0) chatListState.animateScrollToItem(lastItem)
+            }
             LazyColumn(
+                state = chatListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -1199,6 +1329,9 @@ private fun JaneChatScreen(
                     item {
                         Text("Jane is thinking…", color = Color(0xFFFFB36A), fontSize = 12.sp)
                     }
+                }
+                item(key = "chat-bottom-anchor") {
+                    Spacer(Modifier.height(1.dp))
                 }
             }
 
@@ -1599,6 +1732,21 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(line: String) {
     append(line.substring(cursor))
 }
 
+
+private fun openAssistantSettings(context: Context): Boolean {
+    val actions = listOf(
+        Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+        Settings.ACTION_VOICE_INPUT_SETTINGS
+    )
+    for (action in actions) {
+        try {
+            context.startActivity(Intent(action))
+            return true
+        } catch (_: Exception) {
+        }
+    }
+    return false
+}
 
 private const val API_BASE_URL = "https://zoi-core.onrender.com"
 
