@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import logging
@@ -6,10 +7,11 @@ import time
 from contextlib import asynccontextmanager
 from typing import Literal
 
+import edge_tts
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 APP_NAME = "Jane Core"
@@ -262,115 +264,69 @@ async def health(request: Request):
         "status": "ok",
         "provider": "openrouter",
         "configured": bool(os.getenv("OPENROUTER_API_KEY")),
-        "elevenlabs_configured": bool(os.getenv("ELEVENLABS_API_KEY") and os.getenv("ELEVENLABS_VOICE_ID")),
+        "voice_provider": "microsoft-edge-tts",
+        "voice_configured": True,
+        "voice": os.getenv("EDGE_TTS_VOICE", "en-US-AriaNeural"),
         "models": MODELS,
         "uptime_seconds": uptime_seconds,
     }
 
 
 @app.post("/v1/tts")
-async def text_to_speech(payload: TTSRequest, request: Request):
-    api_key = os.getenv("ELEVENLABS_API_KEY")
-    voice_id = os.getenv("ELEVENLABS_VOICE_ID")
-    if not api_key or not voice_id:
-        raise HTTPException(status_code=503, detail="Jane's voice service is not configured.")
+async def text_to_speech(payload: TTSRequest):
+    """Generate speech with Microsoft's online Edge Read Aloud voices.
 
-    endpoint = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream"
+    This service does not require an API key. It does require an active
+    internet connection and depends on Microsoft's consumer speech endpoint.
+    """
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Speech text cannot be empty.")
+
+    voice = os.getenv("EDGE_TTS_VOICE", "en-US-AriaNeural").strip()
+    if not voice:
+        voice = "en-US-AriaNeural"
+
+    async def generate_audio() -> bytes:
+        communicator = edge_tts.Communicate(text, voice)
+        audio_parts = []
+        async for chunk in communicator.stream():
+            if chunk.get("type") == "audio":
+                audio = chunk.get("data")
+                if audio:
+                    audio_parts.append(audio)
+        return b"".join(audio_parts)
+
     try:
-        upstream_request = request.app.state.http_client.build_request(
-            "POST",
-            endpoint,
-            params={"output_format": "mp3_44100_128"},
-            headers={
-                "xi-api-key": api_key,
-                "Content-Type": "application/json",
-                "Accept": "audio/mpeg",
-            },
-            json={
-                "text": payload.text.strip(),
-                "model_id": "eleven_flash_v2_5",
-                "voice_settings": {
-                    "stability": 0.55,
-                    "similarity_boost": 0.8,
-                    "style": 0.15,
-                    "use_speaker_boost": True,
-                },
-            },
-        )
-        upstream = await request.app.state.http_client.send(upstream_request, stream=True)
-        if upstream.is_error:
-            status_code = upstream.status_code
-            error_bytes = await upstream.aread()
-            await upstream.aclose()
-
-            # ElevenLabs returns structured errors, but the old handler discarded
-            # the response body and left the Android app with an unhelpful message.
-            provider_message = ""
-            try:
-                error_data = json.loads(error_bytes.decode("utf-8", errors="replace"))
-                detail_data = error_data.get("detail", error_data.get("error", error_data))
-                if isinstance(detail_data, dict):
-                    provider_message = (
-                        detail_data.get("message")
-                        or detail_data.get("detail")
-                        or detail_data.get("status")
-                        or ""
-                    )
-                    if isinstance(provider_message, dict):
-                        provider_message = provider_message.get("message") or str(provider_message)
-                elif isinstance(detail_data, list):
-                    provider_message = "; ".join(
-                        str(item.get("message") or item.get("msg") or item)
-                        if isinstance(item, dict) else str(item)
-                        for item in detail_data
-                    )
-                elif isinstance(detail_data, str):
-                    provider_message = detail_data
-            except (ValueError, TypeError, AttributeError):
-                provider_message = error_bytes.decode("utf-8", errors="replace").strip()
-
-            # Keep diagnostics short and prevent control characters from making
-            # the Android toast or server logs unreadable.
-            provider_message = " ".join(str(provider_message).split())[:300]
-            logger.warning(
-                "elevenlabs_tts_failed status=%s provider_message=%r",
-                status_code,
-                provider_message or "No error message returned",
+        audio_bytes = await asyncio.wait_for(generate_audio(), timeout=60.0)
+        if not audio_bytes:
+            logger.warning("edge_tts_empty_audio voice=%s", voice)
+            raise HTTPException(
+                status_code=502,
+                detail="Microsoft's speech service returned empty audio. Try again.",
             )
 
-            # Keep the response short enough to remain readable in the existing
-            # Android Toast. The full provider message remains available in Render logs.
-            if status_code in (401, 403):
-                diagnostic = "ElevenLabs API key rejected or missing permissions."
-            elif status_code == 404:
-                diagnostic = "ElevenLabs voice ID not found."
-            elif status_code == 422:
-                diagnostic = "ElevenLabs rejected the voice settings."
-            elif status_code == 429:
-                diagnostic = "ElevenLabs quota or rate limit reached."
-            elif status_code >= 500:
-                diagnostic = "ElevenLabs service error. Try again later."
-            else:
-                diagnostic = f"ElevenLabs request rejected (HTTP {status_code})."
-
-            raise HTTPException(status_code=502, detail=diagnostic)
-
-        async def audio_stream():
-            try:
-                async for chunk in upstream.aiter_bytes():
-                    if chunk:
-                        yield chunk
-            finally:
-                await upstream.aclose()
-
-        return StreamingResponse(audio_stream(), media_type="audio/mpeg")
+        logger.info("edge_tts_completed voice=%s characters=%s audio_bytes=%s",
+                    voice, len(text), len(audio_bytes))
+        return Response(
+            content=audio_bytes,
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "no-store"},
+        )
     except HTTPException:
         raise
-    except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="Jane's voice generation timed out.")
-    except httpx.HTTPError:
-        logger.exception("elevenlabs_tts_transport_error")
-        raise HTTPException(status_code=502, detail="Jane could not connect to the voice service.")
+    except asyncio.TimeoutError:
+        logger.warning("edge_tts_timeout voice=%s characters=%s", voice, len(text))
+        raise HTTPException(
+            status_code=504,
+            detail="Jane's speech generation timed out. Please try again.",
+        )
+    except Exception:
+        logger.exception("edge_tts_generation_failed voice=%s", voice)
+        raise HTTPException(
+            status_code=502,
+            detail="Jane couldn't generate speech right now. Check the connection and try again.",
+        )
 
 
 @app.post("/v1/chat", response_model=ChatResponse)
