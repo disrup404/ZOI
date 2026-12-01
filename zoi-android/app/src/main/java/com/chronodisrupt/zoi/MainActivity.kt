@@ -11,6 +11,11 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import android.media.MediaPlayer
 import android.media.AudioAttributes
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -133,6 +138,7 @@ class MainActivity : ComponentActivity() {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var streamPlayer: ExoPlayer? = null
     @Volatile private var speechGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -159,9 +165,8 @@ class MainActivity : ComponentActivity() {
         val generation = ++speechGeneration
         releaseCurrentPlayer()
 
-        // Short and medium replies use direct HTTP playback. MediaPlayer buffers
-        // the MP3 stream while Edge TTS is still generating it, instead of waiting
-        // for the complete response to download and be written to disk.
+        // Use Media3 with a deliberately small start buffer. This begins
+        // playback from the Edge TTS HTTP stream without downloading the full MP3.
         if (cleanText.length <= 3000) {
             val streamStartedAt = SystemClock.elapsedRealtime()
             val streamUri = Uri.parse("$API_BASE_URL/v1/tts/stream")
@@ -172,46 +177,51 @@ class MainActivity : ComponentActivity() {
                 if (generation != speechGeneration || isFinishing || isDestroyed) return@post
                 try {
                     releaseCurrentPlayer()
-                    val player = MediaPlayer()
-                    mediaPlayer = player
-                    player.setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build()
-                    )
-                    player.setVolume(1.0f, 1.0f)
-                    player.setOnPreparedListener {
-                        if (generation == speechGeneration && !isFinishing && !isDestroyed) {
-                            Log.i(
-                                "JaneVoice",
-                                "edge_tts_stream_playback_started elapsed_ms=${SystemClock.elapsedRealtime() - streamStartedAt}"
-                            )
-                            it.start()
-                        } else {
-                            it.release()
-                            if (mediaPlayer === it) mediaPlayer = null
+                    val lowLatencyLoadControl = DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(
+                            500,
+                            10000,
+                            150,
+                            500
+                        )
+                        .build()
+                    val player = ExoPlayer.Builder(this@MainActivity)
+                        .setLoadControl(lowLatencyLoadControl)
+                        .build()
+                    streamPlayer = player
+                    player.addListener(object : Player.Listener {
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            if (playbackState == Player.STATE_READY &&
+                                generation == speechGeneration &&
+                                !isFinishing && !isDestroyed
+                            ) {
+                                Log.i(
+                                    "JaneVoice",
+                                    "edge_tts_exoplayer_ready elapsed_ms=${SystemClock.elapsedRealtime() - streamStartedAt}"
+                                )
+                            }
+                            if (playbackState == Player.STATE_ENDED) {
+                                player.release()
+                                if (streamPlayer === player) streamPlayer = null
+                            }
                         }
-                    }
-                    player.setOnCompletionListener {
-                        it.release()
-                        if (mediaPlayer === it) mediaPlayer = null
-                    }
-                    player.setOnErrorListener { failedPlayer, what, extra ->
-                        Log.w("JaneVoice", "edge_tts_stream_playback_error what=$what extra=$extra")
-                        if (generation == speechGeneration && !isFinishing && !isDestroyed) {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Jane couldn't play the streamed voice. Check your connection and try again.",
-                                Toast.LENGTH_LONG
-                            ).show()
+
+                        override fun onPlayerError(error: PlaybackException) {
+                            Log.w("JaneVoice", "edge_tts_exoplayer_failed", error)
+                            if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Jane couldn't play the streamed voice. Check your connection and try again.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            player.release()
+                            if (streamPlayer === player) streamPlayer = null
                         }
-                        failedPlayer.release()
-                        if (mediaPlayer === failedPlayer) mediaPlayer = null
-                        true
-                    }
-                    player.setDataSource(this@MainActivity, streamUri)
-                    player.prepareAsync()
+                    })
+                    player.setMediaItem(MediaItem.fromUri(streamUri))
+                    player.prepare()
+                    player.playWhenReady = true
                 } catch (e: Exception) {
                     Log.w("JaneVoice", "edge_tts_stream_setup_failed", e)
                     releaseCurrentPlayer()
@@ -337,6 +347,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun releaseCurrentPlayer() {
+        streamPlayer?.let { player ->
+            try {
+                player.stop()
+                player.release()
+            } catch (_: Exception) {
+            }
+        }
+        streamPlayer = null
         mediaPlayer?.let { player ->
             try {
                 if (player.isPlaying) player.stop()
