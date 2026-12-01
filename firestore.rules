@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, create, update: if request.auth != null
+        && request.auth.uid == userId;
+
+      match /conversations/{conversationId} {
+        allow read, delete: if request.auth != null
+          && request.auth.uid == userId;
+
+        allow create, update: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['title', 'updatedAt', 'messages'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 100
+          && request.resource.data.updatedAt is int
+          && request.resource.data.messages is list
+          && request.resource.data.messages.size() <= 50;
+      }
+    }
+  }
+}
