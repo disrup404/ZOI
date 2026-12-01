@@ -24,6 +24,8 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -152,7 +154,7 @@ class MainActivity : ComponentActivity() {
 
         httpClient.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                Log.w("JaneVoice", "elevenlabs_request_failed", e)
+                Log.w("JaneVoice", "edge_tts_request_failed", e)
                 mainHandler.post {
                     if (generation == speechGeneration && !isFinishing && !isDestroyed) {
                         Toast.makeText(this@MainActivity, "Jane's voice service couldn't be reached. Check your connection.", Toast.LENGTH_LONG).show()
@@ -165,7 +167,7 @@ class MainActivity : ComponentActivity() {
                     if (!it.isSuccessful) {
                         val errorCode = it.code
                         val errorBody = it.body?.string().orEmpty()
-                        Log.w("JaneVoice", "elevenlabs_http_error status=$errorCode body=${errorBody.take(500)}")
+                        Log.w("JaneVoice", "edge_tts_http_error status=$errorCode body=${errorBody.take(500)}")
                         mainHandler.post {
                             if (generation == speechGeneration && !isFinishing && !isDestroyed) {
                                 val detail = try {
@@ -185,7 +187,7 @@ class MainActivity : ComponentActivity() {
                 } ?: return
 
                 if (audioBytes.isEmpty()) {
-                    Log.w("JaneVoice", "elevenlabs_returned_empty_audio")
+                    Log.w("JaneVoice", "edge_tts_returned_empty_audio")
                     mainHandler.post {
                         if (generation == speechGeneration) Toast.makeText(this@MainActivity, "Jane's voice service returned empty audio.", Toast.LENGTH_LONG).show()
                     }
@@ -222,7 +224,7 @@ class MainActivity : ComponentActivity() {
                         player.setDataSource(audioFile.absolutePath)
                         player.setOnPreparedListener {
                             if (generation == speechGeneration && !isFinishing && !isDestroyed) {
-                                Log.i("JaneVoice", "elevenlabs_playback_started bytes=${audioBytes.size}")
+                                Log.i("JaneVoice", "edge_tts_playback_started bytes=${audioBytes.size}")
                                 it.start()
                             } else {
                                 it.release()
@@ -495,6 +497,32 @@ private fun JaneChatScreen(
             notificationContextEnabled = false
             preferences.edit().putBoolean("notification_context_enabled", false).apply()
         }
+    }
+
+    // Some Android/OEM Settings screens do not reliably deliver a useful
+    // activity result when the user changes notification-listener access.
+    // Recheck both system permissions whenever Jane returns to the foreground.
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val hasAccess = JaneNotificationListener.hasNotificationAccess(context)
+                notificationAccess = hasAccess
+                if (!hasAccess) {
+                    notificationContextEnabled = false
+                    preferences.edit().putBoolean("notification_context_enabled", false).apply()
+                } else if (!preferences.getBoolean("notification_context_enabled", false)) {
+                    notificationContextEnabled = false
+                } else {
+                    notificationContextEnabled = true
+                }
+                isDefaultAssistant = assistantRoleManager?.isRoleHeld(
+                    android.app.role.RoleManager.ROLE_ASSISTANT
+                ) == true
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
     var wakeWordActive by remember { mutableStateOf(false) }
     var overlayActive by remember { mutableStateOf(false) }
