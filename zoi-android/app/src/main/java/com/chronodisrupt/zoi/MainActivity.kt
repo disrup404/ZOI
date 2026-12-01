@@ -1640,26 +1640,6 @@ private fun JaneChatScreen(
                             modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(38.dp).clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF3D8DFF)))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("J", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    "JANE PERSONAL ASSISTANT",
-                                    color = Color(0xFF8394AA),
-                                    fontSize = 9.sp,
-                                    letterSpacing = 1.2.sp
-                                )
-                            }
-
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                                 Text("Hello there", color = Color(0xFF9AA9BC), fontSize = 13.sp)
                                 Spacer(Modifier.height(8.dp))
