@@ -36,6 +36,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1259,6 +1260,158 @@ private fun JaneChatScreen(
         }
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier.fillMaxHeight(),
+                drawerContainerColor = Color(0xFF0D1624),
+                drawerContentColor = Color(0xFFE7EDF5)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(52.dp).clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF168BFF)))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("J", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Your profile", color = Color(0xFFF2F6FC), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Personal Jane workspace", color = Color(0xFF8294AA), fontSize = 11.sp)
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFF26374B))
+                    NavigationDrawerItem(
+                        label = { Text("New chat") },
+                        selected = false,
+                        onClick = { startNewChat() },
+                        colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
+                            unselectedContainerColor = Color.Transparent,
+                            unselectedTextColor = Color(0xFFE7EDF5)
+                        )
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Home") },
+                        selected = showHome,
+                        onClick = {
+                            showHome = true
+                            voiceScreen = false
+                            drawerScope.launch { drawerState.close() }
+                        },
+                        colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = Color(0xFF173451),
+                            selectedTextColor = Color(0xFF75C9FF),
+                            unselectedTextColor = Color(0xFFE7EDF5)
+                        )
+                    )
+                    Text("CHAT HISTORY", modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 3.dp), color = Color(0xFF71859D), fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+                    if (chatSessions.isEmpty()) {
+                        Text("Your conversations will appear here.", modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Color(0xFF8294AA), fontSize = 11.sp)
+                    } else {
+                        chatSessions.take(12).forEach { session ->
+                            NavigationDrawerItem(
+                                label = { Text(session.title, maxLines = 1) },
+                                selected = activeChatId == session.id && !showHome,
+                                onClick = { openSavedChat(session) },
+                                colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
+                                    selectedContainerColor = Color(0xFF173451),
+                                    selectedTextColor = Color(0xFF75C9FF),
+                                    unselectedTextColor = Color(0xFFCFD9E6)
+                                )
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = Color(0xFF26374B), modifier = Modifier.padding(vertical = 8.dp))
+                    Text("ASSISTANT MODE", modifier = Modifier.padding(start = 14.dp, bottom = 3.dp), color = Color(0xFF71859D), fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+                    listOf(
+                        "chat" to "Chat",
+                        "write" to "Writing",
+                        "code" to "Coding",
+                        "research" to "Research",
+                        "think" to "Deep thinking"
+                    ).forEach { (mode, label) ->
+                        NavigationDrawerItem(
+                            label = { Text(label) },
+                            selected = selectedMode == mode,
+                            onClick = {
+                                selectedMode = mode
+                                drawerScope.launch { drawerState.close() }
+                            },
+                            colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = Color(0xFF173451),
+                                selectedTextColor = Color(0xFF75C9FF),
+                                unselectedTextColor = Color(0xFFE7EDF5)
+                            )
+                        )
+                    }
+                    HorizontalDivider(color = Color(0xFF26374B), modifier = Modifier.padding(vertical = 8.dp))
+                    Text("SETTINGS & CONNECTIONS", modifier = Modifier.padding(start = 14.dp, bottom = 3.dp), color = Color(0xFF71859D), fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+                    NavigationDrawerItem(
+                        label = { Text(if (wakeWordActive) "Voice activation: On" else "Voice activation: Off") },
+                        selected = wakeWordActive,
+                        onClick = {
+                            if (wakeWordActive) {
+                                context.stopService(Intent(context, WakeWordService::class.java))
+                                wakeWordActive = false
+                            } else wakeWordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            drawerScope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (notificationContextEnabled && notificationAccess) "Notification sharing: On" else "Notification sharing: Off") },
+                        selected = notificationContextEnabled && notificationAccess,
+                        onClick = {
+                            if (!JaneNotificationListener.hasNotificationAccess(context)) {
+                                notificationSettingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            } else {
+                                notificationContextEnabled = !notificationContextEnabled
+                                preferences.edit().putBoolean("notification_context_enabled", notificationContextEnabled).apply()
+                            }
+                            drawerScope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (isDefaultAssistant) "Default assistant: Jane" else "Set Jane as default assistant") },
+                        selected = isDefaultAssistant,
+                        onClick = {
+                            val manager = assistantRoleManager
+                            if (manager != null && manager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                                assistantRoleLauncher.launch(manager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT))
+                            } else openAssistantSettings(context)
+                            drawerScope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (overlayActive) "Floating companion: On" else "Floating companion: Off") },
+                        selected = overlayActive,
+                        onClick = {
+                            if (overlayActive) {
+                                context.stopService(Intent(context, FloatingRobotService::class.java))
+                                overlayActive = false
+                            } else if (Settings.canDrawOverlays(context)) {
+                                context.startForegroundService(Intent(context, FloatingRobotService::class.java))
+                                overlayActive = true
+                            } else {
+                                overlayPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                            }
+                            drawerScope.launch { drawerState.close() }
+                        }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text("JANE · CHRONODISRUP", modifier = Modifier.padding(14.dp), color = Color(0xFF52677F), fontSize = 9.sp, letterSpacing = 1.sp)
+                }
+            }
+        }
+    ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
         if (voiceScreen) {
             JaneVoiceScreen(
@@ -1299,11 +1452,12 @@ private fun JaneChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(
-                    onClick = { showHome = true },
+                    onClick = { drawerScope.launch { drawerState.open() } },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    Text("JANE", color = Color(0xFFF4F6FA), fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                    Text("☰", color = Color(0xFFDCE8F7), fontSize = 21.sp)
                 }
+                Text("JANE", color = Color(0xFFF4F6FA), fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                 Box {
                     TextButton(
                         onClick = { modeMenuExpanded = true },
@@ -1339,6 +1493,15 @@ private fun JaneChatScreen(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier.size(34.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF168BFF))))
+                        .clickable { drawerScope.launch { drawerState.open() } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("J", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(10.dp))
                 Box(Modifier.size(6.dp).background(if (busy) Color(0xFF62C8FF) else Color(0xFF5DE0BD), CircleShape))
                 Spacer(Modifier.width(7.dp))
                 Text(status, color = Color(0xFF8291A3), fontSize = 9.sp, letterSpacing = 1.sp)
@@ -1849,6 +2012,7 @@ private fun JaneChatScreen(
             )
         }
         }
+    }
     }
 }
 
