@@ -472,7 +472,7 @@ private fun JaneWelcomeScreen(onContinue: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "Your personal AI assistant.",
-                color = Color(0xFFFFB36A),
+                color = Color(0xFF62C8FF),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -490,7 +490,7 @@ private fun JaneWelcomeScreen(onContinue: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFFFA85D),
+                    containerColor = Color(0xFF168BFF),
                     contentColor = Color(0xFF17110D)
                 )
             ) {
@@ -1318,7 +1318,7 @@ private fun JaneChatScreen(
                     Column(Modifier.padding(13.dp)) {
                         Text(
                             if (taskExecutionStarted) "TASK IN PROGRESS" else "TASK PLAN",
-                            color = Color(0xFFFFB36A),
+                            color = Color(0xFF62C8FF),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -1366,7 +1366,7 @@ private fun JaneChatScreen(
                                             "The first step has been launched. Complete any confirmation in Android."
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA85D), contentColor = Color(0xFF17110D)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF), contentColor = Color(0xFF17110D)),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Text("START PLAN", fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1389,7 +1389,7 @@ private fun JaneChatScreen(
                                             taskStepStatus = "Finish this step, return to Jane, then continue."
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFA85D), contentColor = Color(0xFF17110D)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF), contentColor = Color(0xFF17110D)),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Text("CONTINUE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1560,12 +1560,12 @@ private fun JaneChatScreen(
                         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
                     ) {
                         if (!isUser) {
-                            Text("JANE", color = Color(0xFFFFB36A), fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                            Text("JANE", color = Color(0xFF62C8FF), fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(5.dp))
                         }
                         Surface(
                             modifier = Modifier.widthIn(max = 328.dp),
-                            color = if (isUser) Color(0xFF243448) else Color(0xFF151E29),
+                            color = if (isUser) Color(0xFF172D49) else Color(0xFF151E29),
                             shape = RoundedCornerShape(
                                 topStart = 17.dp, topEnd = 17.dp,
                                 bottomStart = if (isUser) 17.dp else 5.dp,
@@ -1605,7 +1605,7 @@ private fun JaneChatScreen(
                 }
                 if (busy) {
                     item {
-                        Text("Jane is thinking…", color = Color(0xFFFFB36A), fontSize = 12.sp)
+                        Text("Jane is thinking…", color = Color(0xFF62C8FF), fontSize = 12.sp)
                     }
                 }
                 item(key = "chat-bottom-anchor") {
@@ -1634,7 +1634,7 @@ private fun JaneChatScreen(
                                 "think" -> "THINK"
                                 else -> "CHAT"
                             },
-                            color = Color(0xFFFFB36A),
+                            color = Color(0xFF62C8FF),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
@@ -1689,7 +1689,7 @@ private fun JaneChatScreen(
                         lineHeight = 20.sp
                     ),
                     cursorBrush = Brush.verticalGradient(
-                        listOf(Color(0xFFFFB36A), Color(0xFFFF7B52))
+                        listOf(Color(0xFF62C8FF), Color(0xFF5A7DFF))
                     ),
                     decorationBox = { innerTextField ->
                         Box {
@@ -1723,7 +1723,7 @@ private fun JaneChatScreen(
                     shape = CircleShape,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (listening) Color(0xFF9B493A) else Color(0xFF26384B)
+                        containerColor = if (listening) Color(0xFF9B493A) else Color(0xFF183A5C)
                     )
                 ) {
                     MicrophoneIcon(active = listening)
@@ -1735,7 +1735,7 @@ private fun JaneChatScreen(
                     modifier = Modifier.height(44.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFFA85D),
+                        containerColor = Color(0xFF168BFF),
                         contentColor = Color(0xFF17110D),
                         disabledContainerColor = Color(0xFF35404D),
                         disabledContentColor = Color(0xFF8290A0)
@@ -1897,7 +1897,7 @@ private fun RobotCompanion(listening: Boolean, thinking: Boolean) {
 
         // Small antenna and glowing tip
         drawLine(Color(0xFF566879), p(95f, 20f), p(95f, 34f), strokeWidth = 5f * sx, cap = StrokeCap.Round)
-        drawCircle(Color(0xFFFFA85D), 7f * sx * pulse, p(95f, 16f))
+        drawCircle(Color(0xFF168BFF), 7f * sx * pulse, p(95f, 16f))
         drawCircle(Color(0x66FF9A4E), 12f * sx * pulse, p(95f, 16f), style = Stroke(2f * sx))
 
         // Side fins / ears
@@ -1990,7 +1990,7 @@ private fun RobotCompanion(listening: Boolean, thinking: Boolean) {
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(17f * sx, 17f * sy)
         )
         drawRoundRect(
-            color = Color(0xFFFFA85D),
+            color = Color(0xFF168BFF),
             topLeft = p(81f, 149f),
             size = Size(28f * sx, 5f * sy),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * sx, 3f * sy)
