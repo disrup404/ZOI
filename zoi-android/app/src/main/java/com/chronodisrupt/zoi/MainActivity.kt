@@ -506,15 +506,20 @@ private fun JaneChatScreen(
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                val previouslyHadAccess = notificationAccess
                 val hasAccess = JaneNotificationListener.hasNotificationAccess(context)
                 notificationAccess = hasAccess
                 if (!hasAccess) {
                     notificationContextEnabled = false
                     preferences.edit().putBoolean("notification_context_enabled", false).apply()
-                } else if (!preferences.getBoolean("notification_context_enabled", false)) {
-                    notificationContextEnabled = false
-                } else {
+                } else if (!previouslyHadAccess) {
+                    // The user has just granted access in Android Settings.
+                    // Enable sharing on this first successful return to Jane.
                     notificationContextEnabled = true
+                    preferences.edit().putBoolean("notification_context_enabled", true).apply()
+                    Toast.makeText(context, "Notification access granted. Sharing with Jane is now ON.", Toast.LENGTH_LONG).show()
+                } else {
+                    notificationContextEnabled = preferences.getBoolean("notification_context_enabled", false)
                 }
                 isDefaultAssistant = assistantRoleManager?.isRoleHeld(
                     android.app.role.RoleManager.ROLE_ASSISTANT
