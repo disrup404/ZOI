@@ -1,0 +1,181 @@
+package com.chronodisrupt.zoi
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseUser
+
+@Composable
+fun JaneAccountScreen(
+    user: FirebaseUser,
+    onBack: () -> Unit,
+    onAccountChanged: () -> Unit
+) {
+    var registerMode by remember { mutableStateOf(user.isAnonymous) }
+    var displayName by remember { mutableStateOf(user.displayName.orEmpty()) }
+    var email by remember { mutableStateOf(user.email.orEmpty()) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf("") }
+    var feedbackIsError by remember { mutableStateOf(false) }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            TextButton(onClick = onBack) { Text("‹  BACK", color = Color(0xFF75C9FF)) }
+            Text("Your Jane account", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (user.isAnonymous) "You're currently using Jane as a guest. Create an account to keep your conversations when you change devices."
+                else "Your account is connected to Jane's cloud history.",
+                color = Color(0xFF9BAABD), fontSize = 13.sp, lineHeight = 20.sp
+            )
+
+            if (!user.isAnonymous) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFF142337),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(user.displayName?.takeIf { it.isNotBlank() } ?: "Jane user", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(user.email ?: "Email unavailable", color = Color(0xFF9BAABD), fontSize = 13.sp)
+                        Text("Registered account", color = Color(0xFF75C9FF), fontSize = 11.sp)
+                    }
+                }
+                Button(
+                    onClick = {
+                        busy = true
+                        JaneFirebase.signOutToGuest { _, error ->
+                            busy = false
+                            if (error != null) {
+                                feedback = error.localizedMessage ?: "Couldn't switch to guest mode."
+                                feedbackIsError = true
+                            } else {
+                                feedback = "Switched to a new guest session. Your registered account's cloud history remains saved."
+                                feedbackIsError = false
+                                onAccountChanged()
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384D))
+                ) { Text(if (busy) "PLEASE WAIT…" else "SIGN OUT") }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { registerMode = true; feedback = "" }) {
+                        Text("CREATE ACCOUNT", color = if (registerMode) Color(0xFF75C9FF) else Color(0xFF8294AA))
+                    }
+                    TextButton(onClick = { registerMode = false; feedback = "" }) {
+                        Text("SIGN IN", color = if (!registerMode) Color(0xFF75C9FF) else Color(0xFF8294AA))
+                    }
+                }
+                if (registerMode) {
+                    OutlinedTextField(
+                        value = displayName, onValueChange = { displayName = it },
+                        label = { Text("Name (optional)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = email, onValueChange = { email = it },
+                    label = { Text("Email address") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        val cleanEmail = email.trim()
+                        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                            feedback = "Enter a valid email address."
+                            feedbackIsError = true
+                        } else if (password.length < 6) {
+                            feedback = "Your password must contain at least 6 characters."
+                            feedbackIsError = true
+                        } else {
+                            busy = true
+                            feedback = ""
+                            val complete: (com.google.firebase.auth.FirebaseUser?, Exception?) -> Unit = { updatedUser, error ->
+                                busy = false
+                                if (error != null) {
+                                    feedback = error.localizedMessage ?: "Authentication failed."
+                                    feedbackIsError = true
+                                } else if (updatedUser != null) {
+                                    feedback = if (registerMode) "Account created. Your guest account and its conversations have been retained." else "Signed in successfully."
+                                    feedbackIsError = false
+                                    onAccountChanged()
+                                }
+                            }
+                            if (registerMode) JaneFirebase.registerOrLink(displayName, cleanEmail, password, complete)
+                            else JaneFirebase.signIn(cleanEmail, password, complete)
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF))
+                ) {
+                    Text(if (busy) "PLEASE WAIT…" else if (registerMode) "CREATE ACCOUNT" else "SIGN IN", fontWeight = FontWeight.Bold)
+                }
+                if (!registerMode) {
+                    TextButton(
+                        onClick = {
+                            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
+                                feedback = "Enter your email address first."
+                                feedbackIsError = true
+                            } else {
+                                busy = true
+                                JaneFirebase.sendPasswordReset(email) { error ->
+                                    busy = false
+                                    feedback = if (error == null) "Password reset email sent. Check your inbox." else error.localizedMessage ?: "Couldn't send the reset email."
+                                    feedbackIsError = error != null
+                                }
+                            }
+                        },
+                        enabled = !busy
+                    ) { Text("Forgot password?", color = Color(0xFF75C9FF)) }
+                }
+            }
+
+            if (feedback.isNotBlank()) {
+                Text(feedback, color = if (feedbackIsError) Color(0xFFFF9292) else Color(0xFF75C9FF), fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}
