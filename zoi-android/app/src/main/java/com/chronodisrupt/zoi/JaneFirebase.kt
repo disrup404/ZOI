@@ -55,16 +55,16 @@ object JaneFirebase {
                 return@addOnSuccessListener
             }
             val cleanName = displayName.trim()
-            val profileTask = if (cleanName.isNotEmpty()) {
+            if (cleanName.isNotEmpty()) {
                 user.updateProfile(
                     com.google.firebase.auth.UserProfileChangeRequest.Builder()
                         .setDisplayName(cleanName)
                         .build()
-                )
+                ).addOnCompleteListener {
+                    saveProfile(user)
+                    onComplete(user, null)
+                }
             } else {
-                com.google.android.gms.tasks.Tasks.forResult<Void>(null)
-            }
-            profileTask.addOnCompleteListener {
                 saveProfile(user)
                 onComplete(user, null)
             }
