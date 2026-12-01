@@ -99,6 +99,12 @@ fun JaneAccountScreen(
                         Text("SIGN IN", color = if (!registerMode) Color(0xFF75C9FF) else Color(0xFF8294AA))
                     }
                 }
+                if (!registerMode) {
+                    Text(
+                        "Signing into an existing account switches away from this guest profile. Its conversations stay saved locally on this device and are not merged into the other account.",
+                        color = Color(0xFF8294AA), fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                }
                 if (registerMode) {
                     OutlinedTextField(
                         value = displayName, onValueChange = { displayName = it },
