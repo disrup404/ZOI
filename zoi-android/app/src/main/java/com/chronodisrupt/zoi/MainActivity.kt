@@ -1194,8 +1194,42 @@ private fun JaneChatScreen(
                 ) {
                     Text("JANE", color = Color(0xFFF4F6FA), fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
                 }
+                Box {
+                    TextButton(
+                        onClick = { modeMenuExpanded = true },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            "Switch Model  ▾",
+                            color = Color(0xFFDAE7F7),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = modeMenuExpanded,
+                        onDismissRequest = { modeMenuExpanded = false },
+                        containerColor = Color(0xFF172334)
+                    ) {
+                        listOf(
+                            "chat" to "Chat",
+                            "write" to "Write",
+                            "code" to "Code",
+                            "research" to "Research · Web search",
+                            "think" to "Think"
+                        ).forEach { (mode, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label, color = Color(0xFFE7EDF5), fontSize = 13.sp) },
+                                onClick = {
+                                    selectedMode = mode
+                                    modeMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(6.dp).background(if (busy) Color(0xFFFFB45B) else Color(0xFF5DE0BD), CircleShape))
+                Box(Modifier.size(6.dp).background(if (busy) Color(0xFF62C8FF) else Color(0xFF5DE0BD), CircleShape))
                 Spacer(Modifier.width(7.dp))
                 Text(status, color = Color(0xFF8291A3), fontSize = 9.sp, letterSpacing = 1.sp)
             }
@@ -1618,55 +1652,6 @@ private fun JaneChatScreen(
                 Spacer(Modifier.height(7.dp))
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("MODE", color = Color(0xFF66788B), fontSize = 9.sp, letterSpacing = 1.2.sp)
-                Spacer(Modifier.width(8.dp))
-                Box {
-                    TextButton(onClick = { modeMenuExpanded = true }) {
-                        Text(
-                            when (selectedMode) {
-                                "write" -> "WRITE"
-                                "code" -> "CODE"
-                                "research" -> "RESEARCH"
-                                "think" -> "THINK"
-                                else -> "CHAT"
-                            },
-                            color = Color(0xFF62C8FF),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = modeMenuExpanded,
-                        onDismissRequest = { modeMenuExpanded = false },
-                        containerColor = Color(0xFF1B2633)
-                    ) {
-                        listOf(
-                            "chat" to "Chat",
-                            "write" to "Write",
-                            "code" to "Code",
-                            "research" to "Research · Web search",
-                            "think" to "Think"
-                        ).forEach { (mode, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label, color = Color(0xFFE7EDF5), fontSize = 13.sp) },
-                                onClick = {
-                                    selectedMode = mode
-                                    modeMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-                if (selectedMode == "research") {
-                    Spacer(Modifier.weight(1f))
-                    Text("LIVE WEB", color = Color(0xFF5DE0BD), fontSize = 8.sp, letterSpacing = 1.sp)
-                }
-            }
 
             Row(
                 modifier = Modifier
