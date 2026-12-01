@@ -752,6 +752,8 @@ private fun JaneChatScreen(
     var busy by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var voiceScreen by remember { mutableStateOf(false) }
+    var lastVoiceUser by remember { mutableStateOf("") }
+    var lastVoiceReply by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("SYSTEM ONLINE") }
     var errorText by remember { mutableStateOf("") }
     var pendingTaskActions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -1059,6 +1061,7 @@ private fun JaneChatScreen(
                                 else -> modelReply
                             }
                             messages.add(ChatMessage("assistant", reply))
+                            if (voiceScreen) lastVoiceReply = reply
                             if (screenImageForRequest != null && pendingScreenImage == screenImageForRequest) {
                                 pendingScreenImage = null
                             }
@@ -1103,13 +1106,12 @@ private fun JaneChatScreen(
             onListen(
                 { spoken ->
                     listening = false
-                    voiceScreen = false
+                    lastVoiceUser = spoken
                     status = "THINKING"
                     sendText(spoken)
                 },
                 { error ->
                     listening = false
-                    voiceScreen = false
                     status = "SYSTEM ONLINE"
                     errorText = error
                 }
@@ -1131,13 +1133,12 @@ private fun JaneChatScreen(
                 onListen(
                     { spoken ->
                         listening = false
-                        voiceScreen = false
+                        lastVoiceUser = spoken
                         status = "THINKING"
                         sendText(spoken)
                     },
                     { error ->
                         listening = false
-                        voiceScreen = false
                         status = "SYSTEM ONLINE"
                         errorText = error
                     }
@@ -1161,6 +1162,14 @@ private fun JaneChatScreen(
             JaneVoiceScreen(
                 listening = listening,
                 thinking = busy,
+                lastUser = lastVoiceUser,
+                lastReply = lastVoiceReply,
+                onSwitchToText = {
+                    if (listening) onStopListening()
+                    listening = false
+                    voiceScreen = false
+                    status = "SYSTEM ONLINE"
+                },
                 onClose = {
                     if (listening) onStopListening()
                     listening = false
@@ -1171,7 +1180,6 @@ private fun JaneChatScreen(
                     if (listening) {
                         onStopListening()
                         listening = false
-                        voiceScreen = false
                         status = "SYSTEM ONLINE"
                     } else if (!busy) {
                         context.stopService(Intent(context, WakeWordService::class.java))
@@ -1746,6 +1754,9 @@ private fun JaneChatScreen(
 private fun JaneVoiceScreen(
     listening: Boolean,
     thinking: Boolean,
+    lastUser: String,
+    lastReply: String,
+    onSwitchToText: () -> Unit,
     onClose: () -> Unit,
     onMicClick: () -> Unit
 ) {
@@ -1810,7 +1821,27 @@ private fun JaneVoiceScreen(
                     .background(Brush.radialGradient(listOf(Color(0xFF15213B), Color(0xFF111629), Color(0xFF080D18))))
             )
         }
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(28.dp))
+        if (lastUser.isNotBlank() || lastReply.isNotBlank()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (lastUser.isNotBlank()) {
+                    Text(lastUser, color = Color(0xFFDAE6F7), fontSize = 14.sp, lineHeight = 20.sp)
+                }
+                if (lastReply.isNotBlank()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF151F2D),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(lastReply, modifier = Modifier.padding(14.dp), color = Color(0xFFF0F4FA), fontSize = 14.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(26.dp))
         Text(
             stateLabel,
             color = if (listening) Color(0xFF75C9FF) else Color(0xFF93A4BB),
@@ -1835,7 +1866,10 @@ private fun JaneVoiceScreen(
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text("YOUR CONVERSATION STAYS IN JANE", color = Color(0xFF56677F), fontSize = 8.sp, letterSpacing = 1.2.sp)
+        TextButton(onClick = onSwitchToText) {
+            Text("SWITCH TO TEXT", color = Color(0xFF75C9FF), fontSize = 10.sp, letterSpacing = 1.2.sp)
+        }
+        Text("CLOSE VOICE TO RETURN TO CHAT", color = Color(0xFF56677F), fontSize = 8.sp, letterSpacing = 1.2.sp)
         Spacer(Modifier.height(12.dp))
     }
 }
