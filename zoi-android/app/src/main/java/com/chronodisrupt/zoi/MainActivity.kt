@@ -123,6 +123,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import java.io.IOException
 import java.io.File
 import java.util.Locale
@@ -440,23 +442,84 @@ private fun JaneAppRoot(
     onSpeak: (String) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
-    onStopSpeaking: () -> Unit
+    onStopSpeaking: () -> Unit,
+    authUser: FirebaseUser
 ) {
     val context = LocalContext.current
     val preferences = remember {
         context.getSharedPreferences("jane_preferences", android.content.Context.MODE_PRIVATE)
     }
+    val auth = remember { FirebaseAuth.getInstance() }
+    var authUser by remember { mutableStateOf(auth.currentUser) }
+    var authReady by remember { mutableStateOf(auth.currentUser != null) }
+    var authError by remember { mutableStateOf("") }
     var introCompleted by remember {
         mutableStateOf(preferences.getBoolean("intro_completed", false))
     }
 
-    if (introCompleted) {
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            val current = firebaseAuth.currentUser
+            authUser = current
+            if (current != null) {
+                authReady = true
+                authError = ""
+            }
+        }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (auth.currentUser == null) {
+            JaneFirebase.ensureGuest { user, error ->
+                if (error != null) {
+                    authError = error.localizedMessage ?: "Jane couldn't start a guest session."
+                    authReady = false
+                } else if (user != null) {
+                    authUser = user
+                    authReady = true
+                    authError = ""
+                }
+            }
+        }
+    }
+
+    if (!authReady || authUser == null) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                RobotCompanion(listening = false, thinking = true)
+                Spacer(Modifier.height(20.dp))
+                Text("Connecting to Jane", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    authError.ifBlank { "Preparing your secure guest session…" },
+                    color = Color(0xFF9BAABD), fontSize = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                if (authError.isNotBlank()) {
+                    Spacer(Modifier.height(18.dp))
+                    Button(onClick = {
+                        authError = ""
+                        JaneFirebase.ensureGuest { user, error ->
+                            if (error != null) authError = error.localizedMessage ?: "Authentication failed."
+                            else if (user != null) { authUser = user; authReady = true }
+                        }
+                    }) { Text("TRY AGAIN") }
+                }
+            }
+        }
+    } else if (introCompleted) {
         JaneChatScreen(
             startVoiceInput = startVoiceInput,
             onSpeak = onSpeak,
             onListen = onListen,
             onStopListening = onStopListening,
-            onStopSpeaking = onStopSpeaking
+            onStopSpeaking = onStopSpeaking,
+            authUser = authUser!!
         )
     } else {
         JaneWelcomeScreen(
@@ -678,6 +741,7 @@ private fun JaneChatScreen(
         }
     }
     var showHome by remember { mutableStateOf(messages.isEmpty()) }
+    var showAccount by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     var pendingScreenImage by remember { mutableStateOf<String?>(null) }
@@ -857,6 +921,79 @@ private fun JaneChatScreen(
             )
         }
         preferences.edit().putString("chat_sessions", stored.toString()).apply()
+        JaneFirebase.saveConversation(
+            authUser.uid,
+            JaneCloudConversation(
+                id = session.id,
+                title = session.title,
+                messages = session.messages.map { JaneCloudMessage(it.role, it.content) },
+                updatedAt = session.updatedAt
+            )
+        )
+    }
+
+    LaunchedEffect(authUser.uid) {
+        val previousOwner = preferences.getString("chat_owner_uid", null)
+        if (previousOwner == null && authUser.isAnonymous) {
+            preferences.edit().putString("chat_owner_uid", authUser.uid).apply()
+            chatSessions.toList().forEach { session ->
+                JaneFirebase.saveConversation(
+                    authUser.uid,
+                    JaneCloudConversation(
+                        id = session.id,
+                        title = session.title,
+                        messages = session.messages.map { JaneCloudMessage(it.role, it.content) },
+                        updatedAt = session.updatedAt
+                    )
+                )
+            }
+        } else if (previousOwner != authUser.uid) {
+            // Never merge one account's local conversations into another account.
+            chatSessions.clear()
+            messages.clear()
+            activeChatId = UUID.randomUUID().toString()
+            showHome = true
+            preferences.edit()
+                .putString("chat_sessions", "[]")
+                .putString("chat_owner_uid", authUser.uid)
+                .apply()
+        }
+
+        JaneFirebase.loadConversations(authUser.uid) { cloudConversations, error ->
+            if (error != null) {
+                Log.w("JaneFirebase", "conversation_load_failed", error)
+            } else {
+                cloudConversations.orEmpty().forEach { cloud ->
+                    val restored = ChatSession(
+                        cloud.id,
+                        cloud.title,
+                        cloud.messages.map { ChatMessage(it.role, it.content) },
+                        cloud.updatedAt
+                    )
+                    val existingIndex = chatSessions.indexOfFirst { it.id == restored.id }
+                    if (existingIndex < 0) chatSessions.add(restored)
+                    else if (restored.updatedAt > chatSessions[existingIndex].updatedAt) {
+                        chatSessions[existingIndex] = restored
+                    }
+                }
+                chatSessions.sortByDescending { it.updatedAt }
+                while (chatSessions.size > 30) chatSessions.removeAt(chatSessions.lastIndex)
+                val storedCloud = JSONArray()
+                chatSessions.forEach { item ->
+                    val savedMessages = JSONArray()
+                    item.messages.forEach { message ->
+                        savedMessages.put(JSONObject().put("role", message.role).put("content", message.content))
+                    }
+                    storedCloud.put(
+                        JSONObject().put("id", item.id)
+                            .put("title", item.title)
+                            .put("updatedAt", item.updatedAt)
+                            .put("messages", savedMessages)
+                    )
+                }
+                preferences.edit().putString("chat_sessions", storedCloud.toString()).apply()
+            }
+        }
     }
 
     fun startNewChat() {
@@ -1295,7 +1432,12 @@ private fun JaneChatScreen(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                            .clickable {
+                                showAccount = true
+                                voiceScreen = false
+                                drawerScope.launch { drawerState.close() }
+                            },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -1307,8 +1449,14 @@ private fun JaneChatScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Your profile", color = Color(0xFFF2F6FC), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Personal Jane workspace", color = Color(0xFF8294AA), fontSize = 11.sp)
+                            Text(
+                                authUser.displayName?.takeIf { it.isNotBlank() } ?: if (authUser.isAnonymous) "Guest profile" else "Your profile",
+                                color = Color(0xFFF2F6FC), fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                authUser.email ?: if (authUser.isAnonymous) "Tap to create an account" else "Personal Jane workspace",
+                                color = Color(0xFF8294AA), fontSize = 11.sp
+                            )
                         }
                     }
                     HorizontalDivider(color = Color(0xFF26374B))
@@ -1448,7 +1596,13 @@ private fun JaneChatScreen(
         }
     ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
-        if (voiceScreen) {
+        if (showAccount) {
+            JaneAccountScreen(
+                user = authUser,
+                onBack = { showAccount = false },
+                onAccountChanged = { showAccount = false }
+            )
+        } else if (voiceScreen) {
             JaneVoiceScreen(
                 listening = listening,
                 thinking = busy,
