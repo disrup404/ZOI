@@ -801,7 +801,6 @@ private fun JaneChatScreen(
     }
     var input by remember { mutableStateOf("") }
     var selectedMode by remember { mutableStateOf("chat") }
-    var modeMenuExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var voiceScreen by remember { mutableStateOf(false) }
@@ -1390,6 +1389,20 @@ private fun JaneChatScreen(
                             if (manager != null && manager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
                                 assistantRoleLauncher.launch(manager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT))
                             } else openAssistantSettings(context)
+                            drawerScope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (pendingScreenImage != null) "Screen context: Ready" else "Share current screen") },
+                        selected = pendingScreenImage != null,
+                        onClick = {
+                            try {
+                                Toast.makeText(context, "The screenshot will be shared with Jane's AI provider with your next message.", Toast.LENGTH_LONG).show()
+                                val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+                                screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+                            } catch (_: Exception) {
+                                errorText = "This Android version couldn't start screen sharing."
+                            }
                             drawerScope.launch { drawerState.close() }
                         }
                     )
