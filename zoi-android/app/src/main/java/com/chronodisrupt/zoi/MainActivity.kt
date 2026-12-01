@@ -442,8 +442,7 @@ private fun JaneAppRoot(
     onSpeak: (String) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
-    onStopSpeaking: () -> Unit,
-    authUser: FirebaseUser
+    onStopSpeaking: () -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember {
@@ -615,7 +614,8 @@ private fun JaneChatScreen(
     onSpeak: (String) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
-    onStopSpeaking: () -> Unit
+    onStopSpeaking: () -> Unit,
+    authUser: FirebaseUser
 ) {
     val context = LocalContext.current
     val preferences = remember {
