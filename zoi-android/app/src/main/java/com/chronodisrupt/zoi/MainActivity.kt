@@ -751,6 +751,7 @@ private fun JaneChatScreen(
     var modeMenuExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
+    var voiceScreen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("SYSTEM ONLINE") }
     var errorText by remember { mutableStateOf("") }
     var pendingTaskActions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -1095,17 +1096,20 @@ private fun JaneChatScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            voiceScreen = true
             listening = true
             status = "LISTENING"
             errorText = ""
             onListen(
                 { spoken ->
                     listening = false
+                    voiceScreen = false
                     status = "THINKING"
                     sendText(spoken)
                 },
                 { error ->
                     listening = false
+                    voiceScreen = false
                     status = "SYSTEM ONLINE"
                     errorText = error
                 }
@@ -1120,17 +1124,20 @@ private fun JaneChatScreen(
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             ) {
+                voiceScreen = true
                 listening = true
                 status = "LISTENING"
                 errorText = ""
                 onListen(
                     { spoken ->
                         listening = false
+                        voiceScreen = false
                         status = "THINKING"
                         sendText(spoken)
                     },
                     { error ->
                         listening = false
+                        voiceScreen = false
                         status = "SYSTEM ONLINE"
                         errorText = error
                     }
@@ -1149,7 +1156,31 @@ private fun JaneChatScreen(
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B1018)) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
+        if (voiceScreen) {
+            JaneVoiceScreen(
+                listening = listening,
+                thinking = busy,
+                onClose = {
+                    if (listening) onStopListening()
+                    listening = false
+                    voiceScreen = false
+                    status = "SYSTEM ONLINE"
+                },
+                onMicClick = {
+                    if (listening) {
+                        onStopListening()
+                        listening = false
+                        voiceScreen = false
+                        status = "SYSTEM ONLINE"
+                    } else if (!busy) {
+                        context.stopService(Intent(context, WakeWordService::class.java))
+                        wakeWordActive = false
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+            )
+        } else {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
@@ -1722,6 +1753,105 @@ private fun JaneChatScreen(
                 letterSpacing = 0.8.sp
             )
         }
+        }
+    }
+}
+
+@Composable
+private fun JaneVoiceScreen(
+    listening: Boolean,
+    thinking: Boolean,
+    onClose: () -> Unit,
+    onMicClick: () -> Unit
+) {
+    val transition = rememberInfiniteTransition()
+    val pulse by transition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        )
+    )
+    val stateLabel = when {
+        thinking -> "THINKING"
+        listening -> "I'M LISTENING"
+        else -> "TAP THE MICROPHONE"
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onClose) {
+                Text("‹", color = Color(0xFFB8C7DA), fontSize = 30.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("JANE VOICE", color = Color(0xFF8D9DB4), fontSize = 10.sp, letterSpacing = 2.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onClose) {
+                Text("×", color = Color(0xFFB8C7DA), fontSize = 25.sp)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (thinking) "One moment" else if (listening) "I'm listening" else "Ready when you are",
+            color = Color(0xFFF3F6FC),
+            fontSize = 23.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (thinking) "Putting your request together…" else "Speak naturally. You don't need special commands.",
+            color = Color(0xFF8F9EB2),
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(38.dp))
+        Box(
+            modifier = Modifier.size((210f * pulse).dp).clip(CircleShape)
+                .background(
+                    Brush.sweepGradient(
+                        listOf(
+                            Color(0xFFFC3D72), Color(0xFFFF8B42), Color(0xFFB43EFF),
+                            Color(0xFF3D7BFF), Color(0xFF16D6D0), Color(0xFFFC3D72)
+                        )
+                    )
+                )
+                .shadow(28.dp, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier.size(138.dp).clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFF15213B), Color(0xFF111629), Color(0xFF080D18))))
+            )
+        }
+        Spacer(Modifier.height(40.dp))
+        Text(
+            stateLabel,
+            color = if (listening) Color(0xFF75C9FF) else Color(0xFF93A4BB),
+            fontSize = 10.sp,
+            letterSpacing = 2.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.weight(1f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = onMicClick,
+                modifier = Modifier.size(76.dp).shadow(18.dp, CircleShape),
+                shape = CircleShape,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087BFF))
+            ) {
+                MicrophoneIcon(active = listening)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("YOUR CONVERSATION STAYS IN JANE", color = Color(0xFF56677F), fontSize = 8.sp, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(12.dp))
     }
 }
 
