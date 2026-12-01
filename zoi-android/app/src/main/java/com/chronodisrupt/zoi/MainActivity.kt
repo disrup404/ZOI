@@ -145,6 +145,72 @@ class MainActivity : ComponentActivity() {
         val generation = ++speechGeneration
         releaseCurrentPlayer()
 
+        // Short and medium replies use direct HTTP playback. MediaPlayer buffers
+        // the MP3 stream while Edge TTS is still generating it, instead of waiting
+        // for the complete response to download and be written to disk.
+        if (cleanText.length <= 3000) {
+            val streamStartedAt = SystemClock.elapsedRealtime()
+            val streamUri = Uri.parse("$API_BASE_URL/v1/tts/stream")
+                .buildUpon()
+                .appendQueryParameter("text", cleanText)
+                .build()
+            mainHandler.post {
+                if (generation != speechGeneration || isFinishing || isDestroyed) return@post
+                try {
+                    releaseCurrentPlayer()
+                    val player = MediaPlayer()
+                    mediaPlayer = player
+                    player.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    player.setVolume(1.0f, 1.0f)
+                    player.setOnPreparedListener {
+                        if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                            Log.i(
+                                "JaneVoice",
+                                "edge_tts_stream_playback_started elapsed_ms=${SystemClock.elapsedRealtime() - streamStartedAt}"
+                            )
+                            it.start()
+                        } else {
+                            it.release()
+                            if (mediaPlayer === it) mediaPlayer = null
+                        }
+                    }
+                    player.setOnCompletionListener {
+                        it.release()
+                        if (mediaPlayer === it) mediaPlayer = null
+                    }
+                    player.setOnErrorListener { failedPlayer, what, extra ->
+                        Log.w("JaneVoice", "edge_tts_stream_playback_error what=$what extra=$extra")
+                        if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Jane couldn't play the streamed voice. Check your connection and try again.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        failedPlayer.release()
+                        if (mediaPlayer === failedPlayer) mediaPlayer = null
+                        true
+                    }
+                    player.setDataSource(this@MainActivity, streamUri)
+                    player.prepareAsync()
+                } catch (e: Exception) {
+                    Log.w("JaneVoice", "edge_tts_stream_setup_failed", e)
+                    releaseCurrentPlayer()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Jane's streamed audio couldn't start: ${e.localizedMessage ?: "unknown error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            return
+        }
+
         val requestBody = JSONObject().put("text", cleanText).toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder()
