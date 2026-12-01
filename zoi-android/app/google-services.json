@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "1065218592714",
+    "firebase_url": "https://jane-a599a-default-rtdb.firebaseio.com",
+    "project_id": "jane-a599a",
+    "storage_bucket": "jane-a599a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1065218592714:android:a39341a28e28a14fa10933",
+        "android_client_info": {
+          "package_name": "com.chronodisrupt.zoi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB80Dg-Q2jhaGVvO_MXml4pzPbVhKmB178"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
