@@ -1457,12 +1457,14 @@ private fun JaneChatScreen(
                 errorMessage = errorText,
                 onSwitchToText = {
                     if (listening) onStopListening()
+                    onStopSpeaking()
                     listening = false
                     voiceScreen = false
                     status = "SYSTEM ONLINE"
                 },
                 onClose = {
                     if (listening) onStopListening()
+                    onStopSpeaking()
                     listening = false
                     voiceScreen = false
                     status = "SYSTEM ONLINE"
@@ -1473,6 +1475,7 @@ private fun JaneChatScreen(
                         listening = false
                         status = "SYSTEM ONLINE"
                     } else if (!busy) {
+                        onStopSpeaking()
                         context.stopService(Intent(context, WakeWordService::class.java))
                         wakeWordActive = false
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
