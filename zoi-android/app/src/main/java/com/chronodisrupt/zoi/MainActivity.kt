@@ -606,6 +606,7 @@ private fun JaneChatScreen(
         }
     }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    var showHome by remember { mutableStateOf(true) }
     var pendingScreenImage by remember { mutableStateOf<String?>(null) }
     var pendingFileContext by remember { mutableStateOf<String?>(null) }
     val screenCaptureLauncher = rememberLauncherForActivityResult(
@@ -956,6 +957,7 @@ private fun JaneChatScreen(
         }
 
         errorText = ""
+        showHome = false
         messages.add(ChatMessage("user", text))
         input = ""
 
@@ -1155,7 +1157,12 @@ private fun JaneChatScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("JANE", color = Color(0xFFF4F6FA), fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                TextButton(
+                    onClick = { showHome = true },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Text("JANE", color = Color(0xFFF4F6FA), fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.size(6.dp).background(if (busy) Color(0xFFFFB45B) else Color(0xFF5DE0BD), CircleShape))
                 Spacer(Modifier.width(7.dp))
@@ -1399,19 +1406,123 @@ private fun JaneChatScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (messages.isEmpty()) {
+                if (showHome) {
                     item {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 72.dp, bottom = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            Text("So. What's going on?", color = Color(0xFFEAF0F7), fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Say something interesting. Or don't. I'm not your manager.", color = Color(0xFF8492A4), fontSize = 12.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(38.dp).clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF3D8DFF)))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("J", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "JANE PERSONAL ASSISTANT",
+                                    color = Color(0xFF8394AA),
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.2.sp
+                                )
+                            }
+
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                Text("Hello there", color = Color(0xFF9AA9BC), fontSize = 13.sp)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "How can I help you?",
+                                    color = Color(0xFFF5F7FC),
+                                    fontSize = 25.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Ask me anything, or choose a place to start.",
+                                    color = Color(0xFF8493A7),
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    "Rewrite" to "write",
+                                    "Make a plan" to "plan",
+                                    "Explain" to "explain",
+                                    "Help me code" to "code"
+                                ).forEach { (label, action) ->
+                                    TextButton(
+                                        onClick = {
+                                            when (action) {
+                                                "write" -> { selectedMode = "write"; input = "Help me rewrite this clearly: " }
+                                                "plan" -> { selectedMode = "chat"; input = "Help me create a practical plan for " }
+                                                "explain" -> { selectedMode = "chat"; input = "Explain this to me: " }
+                                                "code" -> { selectedMode = "code"; input = "Help me with this code: " }
+                                            }
+                                            showHome = false
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(label, color = Color(0xFFDAE6F7), fontSize = 10.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+
+                            Text("POPULAR TOPICS", color = Color(0xFF8C9CB1), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                listOf(
+                                    Triple("Boost productivity", "Build a realistic daily routine and help me stay organised.", "✦"),
+                                    Triple("Creative helper", "Help me brainstorm an original creative idea.", "✧")
+                                ).forEach { (title, prompt, symbol) ->
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        color = Color(0xFF151F2D),
+                                        shape = RoundedCornerShape(18.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF26384C))
+                                    ) {
+                                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                            Text(symbol, color = Color(0xFF56B9FF), fontSize = 23.sp)
+                                            Text(title, color = Color(0xFFF0F4FA), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            TextButton(
+                                                onClick = { input = prompt; showHome = false },
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                                            ) {
+                                                Text("Get started  →", color = Color(0xFF69BFFF), fontSize = 10.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("RECENT ACTIVITY", color = Color(0xFF8C9CB1), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Text("YOUR CHATS", color = Color(0xFF59B8FF), fontSize = 9.sp, letterSpacing = 0.8.sp)
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Color(0xFF121B27),
+                                shape = RoundedCornerShape(15.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF202F41))
+                            ) {
+                                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text("A fresh start", color = Color(0xFFE6EDF7), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("Your recent conversations will appear here.", color = Color(0xFF8494A8), fontSize = 11.sp)
+                                }
+                            }
                         }
                     }
-                }
-                items(messages) { message ->
+                } else {
+                    items(messages) { message ->
                     val isUser = message.role == "user"
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -1458,6 +1569,7 @@ private fun JaneChatScreen(
                                 ) { Text("SHARE", color = Color(0xFF8B9BAE), fontSize = 9.sp, letterSpacing = 0.8.sp) }
                             }
                         }
+                    }
                     }
                 }
                 if (busy) {
