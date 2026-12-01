@@ -811,6 +811,56 @@ private fun JaneChatScreen(
     var taskExecutionStarted by remember { mutableStateOf(false) }
     var taskStepStatus by remember { mutableStateOf("") }
 
+    fun persistCurrentChat() {
+        if (messages.isEmpty()) return
+        val firstUserMessage = messages.firstOrNull { it.role == "user" }?.content.orEmpty()
+        val title = firstUserMessage.replace("\\s+".toRegex(), " ").take(52).ifBlank { "Conversation" }
+        val session = ChatSession(activeChatId, title, messages.toList(), System.currentTimeMillis())
+        val existingIndex = chatSessions.indexOfFirst { it.id == activeChatId }
+        if (existingIndex >= 0) chatSessions[existingIndex] = session else chatSessions.add(0, session)
+        chatSessions.sortByDescending { it.updatedAt }
+        while (chatSessions.size > 30) chatSessions.removeAt(chatSessions.lastIndex)
+        val stored = JSONArray()
+        chatSessions.forEach { item ->
+            val savedMessages = JSONArray()
+            item.messages.forEach { message ->
+                savedMessages.put(JSONObject().put("role", message.role).put("content", message.content))
+            }
+            stored.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("title", item.title)
+                    .put("updatedAt", item.updatedAt)
+                    .put("messages", savedMessages)
+            )
+        }
+        preferences.edit().putString("chat_sessions", stored.toString()).apply()
+    }
+
+    fun startNewChat() {
+        persistCurrentChat()
+        activeChatId = UUID.randomUUID().toString()
+        messages.clear()
+        lastVoiceUser = ""
+        lastVoiceReply = ""
+        pendingScreenImage = null
+        pendingFileContext = null
+        showHome = true
+        voiceScreen = false
+        drawerScope.launch { drawerState.close() }
+    }
+
+    fun openSavedChat(session: ChatSession) {
+        activeChatId = session.id
+        messages.clear()
+        messages.addAll(session.messages)
+        showHome = false
+        voiceScreen = false
+        lastVoiceUser = ""
+        lastVoiceReply = ""
+        drawerScope.launch { drawerState.close() }
+    }
+
     fun executeDeviceAction(action: JSONObject): String {
         val args = action.optJSONObject("arguments") ?: JSONObject()
         return when (action.optString("name")) {
@@ -1012,6 +1062,7 @@ private fun JaneChatScreen(
         errorText = ""
         showHome = false
         messages.add(ChatMessage("user", text))
+        persistCurrentChat()
         input = ""
 
 
@@ -1111,6 +1162,7 @@ private fun JaneChatScreen(
                                 else -> modelReply
                             }
                             messages.add(ChatMessage("assistant", reply))
+                            persistCurrentChat()
                             if (voiceScreen) lastVoiceReply = reply
                             if (screenImageForRequest != null && pendingScreenImage == screenImageForRequest) {
                                 pendingScreenImage = null
