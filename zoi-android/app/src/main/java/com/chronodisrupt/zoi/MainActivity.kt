@@ -134,6 +134,39 @@ import java.util.concurrent.TimeUnit
 private data class ChatMessage(val role: String, val content: String)
 private data class ChatSession(val id: String, val title: String, val messages: List<ChatMessage>, val updatedAt: Long)
 
+private fun parseSavedChatSessions(serialized: String): List<ChatSession> {
+    val result = mutableListOf<ChatSession>()
+    try {
+        val array = JSONArray(serialized)
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val savedMessages = item.optJSONArray("messages") ?: JSONArray()
+            val parsedMessages = mutableListOf<ChatMessage>()
+            for (j in 0 until savedMessages.length()) {
+                val saved = savedMessages.optJSONObject(j) ?: continue
+                val role = saved.optString("role")
+                val content = saved.optString("content")
+                if (role in setOf("user", "assistant") && content.isNotBlank()) {
+                    parsedMessages.add(ChatMessage(role, content))
+                }
+            }
+            if (parsedMessages.isNotEmpty()) {
+                result.add(
+                    ChatSession(
+                        item.optString("id", UUID.randomUUID().toString()),
+                        item.optString("title", "Conversation"),
+                        parsedMessages,
+                        item.optLong("updatedAt", 0L)
+                    )
+                )
+            }
+        }
+    } catch (_: Exception) {
+        return emptyList()
+    }
+    return result.sortedByDescending { it.updatedAt }
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrupt.zoi.LAUNCHED_AS_ASSISTANT"
@@ -935,7 +968,10 @@ private fun JaneChatScreen(
     LaunchedEffect(authUser.uid) {
         val previousOwner = preferences.getString("chat_owner_uid", null)
         if (previousOwner == null && authUser.isAnonymous) {
-            preferences.edit().putString("chat_owner_uid", authUser.uid).apply()
+            preferences.edit()
+                .putString("chat_owner_uid", authUser.uid)
+                .putBoolean("chat_owner_is_anonymous", true)
+                .apply()
             chatSessions.toList().forEach { session ->
                 JaneFirebase.saveConversation(
                     authUser.uid,
@@ -948,7 +984,43 @@ private fun JaneChatScreen(
                 )
             }
         } else if (previousOwner != authUser.uid) {
-            // Never merge one account's local conversations into another account.
+            // Keep the previous account's local cache separate; never expose it to another account.
+            val previousChats = preferences.getString("chat_sessions", "[]") ?: "[]"
+            val previousWasGuest = preferences.getBoolean("chat_owner_is_anonymous", false)
+            val editor = preferences.edit()
+            if (!previousOwner.isNullOrBlank()) {
+                editor.putString("chat_sessions_$previousOwner", previousChats)
+            }
+            if (previousWasGuest) editor.putString("last_guest_chat_backup", previousChats)
+            val accountCache = preferences.getString("chat_sessions_${authUser.uid}", null)
+            val guestCache = if (authUser.isAnonymous) {
+                preferences.getString("last_guest_chat_backup", "[]")
+            } else "[]"
+            val restoredJson = accountCache ?: guestCache ?: "[]"
+            chatSessions.clear()
+            chatSessions.addAll(parseSavedChatSessions(restoredJson))
+            messages.clear()
+            activeChatId = chatSessions.firstOrNull()?.id ?: UUID.randomUUID().toString()
+            showHome = true
+            editor.putString("chat_sessions", restoredJson)
+                .putString("chat_owner_uid", authUser.uid)
+                .putBoolean("chat_owner_is_anonymous", authUser.isAnonymous)
+                .apply()
+            if (authUser.isAnonymous) {
+                chatSessions.toList().forEach { session ->
+                    JaneFirebase.saveConversation(
+                        authUser.uid,
+                        JaneCloudConversation(
+                            id = session.id,
+                            title = session.title,
+                            messages = session.messages.map { JaneCloudMessage(it.role, it.content) },
+                            updatedAt = session.updatedAt
+                        )
+                    )
+                }
+            }
+        } else if (previousOwner == null) {
+            // A first-time registered login must not inherit unowned local guest data.
             chatSessions.clear()
             messages.clear()
             activeChatId = UUID.randomUUID().toString()
@@ -956,6 +1028,7 @@ private fun JaneChatScreen(
             preferences.edit()
                 .putString("chat_sessions", "[]")
                 .putString("chat_owner_uid", authUser.uid)
+                .putBoolean("chat_owner_is_anonymous", false)
                 .apply()
         }
 
