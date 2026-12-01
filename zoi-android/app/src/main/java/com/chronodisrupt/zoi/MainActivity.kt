@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -1269,7 +1271,7 @@ private fun JaneChatScreen(
                 drawerContentColor = Color(0xFFE7EDF5)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 18.dp),
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Row(
@@ -1406,7 +1408,6 @@ private fun JaneChatScreen(
                             drawerScope.launch { drawerState.close() }
                         }
                     )
-                    Spacer(Modifier.weight(1f))
                     Text("JANE · CHRONODISRUP", modifier = Modifier.padding(14.dp), color = Color(0xFF52677F), fontSize = 9.sp, letterSpacing = 1.sp)
                 }
             }
@@ -1458,40 +1459,6 @@ private fun JaneChatScreen(
                     Text("☰", color = Color(0xFFDCE8F7), fontSize = 21.sp)
                 }
                 Text("JANE", color = Color(0xFFF4F6FA), fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                Box {
-                    TextButton(
-                        onClick = { modeMenuExpanded = true },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            "Switch Model  ▾",
-                            color = Color(0xFFDAE7F7),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = modeMenuExpanded,
-                        onDismissRequest = { modeMenuExpanded = false },
-                        containerColor = Color(0xFF172334)
-                    ) {
-                        listOf(
-                            "chat" to "Chat",
-                            "write" to "Write",
-                            "code" to "Code",
-                            "research" to "Research · Web search",
-                            "think" to "Think"
-                        ).forEach { (mode, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label, color = Color(0xFFE7EDF5), fontSize = 13.sp) },
-                                onClick = {
-                                    selectedMode = mode
-                                    modeMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier.size(34.dp).clip(CircleShape)
@@ -1506,116 +1473,6 @@ private fun JaneChatScreen(
                 Spacer(Modifier.width(7.dp))
                 Text(status, color = Color(0xFF8291A3), fontSize = 9.sp, letterSpacing = 1.sp)
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = {
-                        if (wakeWordActive) {
-                            context.stopService(Intent(context, WakeWordService::class.java))
-                            wakeWordActive = false
-                        } else wakeWordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(if (wakeWordActive) "VOICE ACTIVATION ON" else "VOICE ACTIVATION", color = if (wakeWordActive) Color(0xFF69DDBD) else Color(0xFF8291A3), fontSize = 9.sp, letterSpacing = 0.4.sp)
-                }
-                TextButton(
-                    onClick = {
-                        val manager = assistantRoleManager
-                        if (manager != null && manager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-                            try {
-                                assistantRoleLauncher.launch(
-                                    manager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
-                                )
-                            } catch (_: Exception) {
-                                if (!openAssistantSettings(context)) {
-                                    messages.add(ChatMessage("assistant", "Android did not expose its assistant picker. Open Settings, then Apps, Default apps, and Digital assistant app."))
-                                }
-                            }
-                        } else if (!openAssistantSettings(context)) {
-                            messages.add(ChatMessage("assistant", "Open Settings, then Apps, Default apps, and Digital assistant app to select Jane if Android lists her."))
-                        }
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        if (isDefaultAssistant) "JANE DEFAULT" else "SET DEFAULT",
-                        color = if (isDefaultAssistant) Color(0xFF69DDBD) else Color(0xFF8291A3),
-                        fontSize = 9.sp,
-                        letterSpacing = 0.4.sp
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        if (!JaneNotificationListener.hasNotificationAccess(context)) {
-                            notificationSettingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        } else {
-                            notificationContextEnabled = !notificationContextEnabled
-                            preferences.edit().putBoolean("notification_context_enabled", notificationContextEnabled).apply()
-                            Toast.makeText(
-                                context,
-                                if (notificationContextEnabled) "Recent notifications may now be shared with Jane's AI when you chat." else "Notification sharing is off.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        when {
-                            !notificationAccess -> "NOTIF ACCESS"
-                            notificationContextEnabled -> "NOTIFS SHARED"
-                            else -> "NOTIFS OFF"
-                        },
-                        color = if (notificationContextEnabled && notificationAccess) Color(0xFF69DDBD) else Color(0xFF8291A3),
-                        fontSize = 9.sp,
-                        letterSpacing = 0.4.sp
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        try {
-                            Toast.makeText(
-                                context,
-                                "The screenshot will be sent to Jane's AI provider with your next message.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-                            screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
-                        } catch (_: Exception) {
-                            messages.add(ChatMessage("assistant", "This Android version couldn't start screen sharing."))
-                        }
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        if (pendingScreenImage != null) "SCREEN READY" else "SCREEN",
-                        color = if (pendingScreenImage != null) Color(0xFF69DDBD) else Color(0xFF8291A3),
-                        fontSize = 9.sp,
-                        letterSpacing = 0.4.sp
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        if (overlayActive) {
-                            context.stopService(Intent(context, FloatingRobotService::class.java))
-                            overlayActive = false
-                        } else if (Settings.canDrawOverlays(context)) {
-                            context.startForegroundService(Intent(context, FloatingRobotService::class.java))
-                            overlayActive = true
-                        } else {
-                            val permissionIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                            overlayPermissionLauncher.launch(permissionIntent)
-                        }
-                    },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(if (overlayActive) "OVERLAY ON" else "OVERLAY", color = if (overlayActive) Color(0xFF69DDBD) else Color(0xFF8291A3), fontSize = 9.sp, letterSpacing = 0.4.sp)
-                }
-            }
-
             if (pendingTaskActions.isNotEmpty()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
