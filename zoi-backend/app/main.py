@@ -11,7 +11,7 @@ import edge_tts
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 APP_NAME = "Jane Core"
@@ -271,6 +271,59 @@ async def health(request: Request):
         "models": MODELS,
         "uptime_seconds": uptime_seconds,
     }
+
+
+@app.get("/v1/tts/stream")
+async def text_to_speech_stream(text: str):
+    """Stream Microsoft's Edge TTS audio chunks as soon as they are generated.
+
+    Android's MediaPlayer can consume this HTTP audio stream directly, avoiding
+    the previous full-download, cache-to-disk, then playback sequence.
+    """
+    clean_text = text.strip()
+    if not clean_text:
+        raise HTTPException(status_code=422, detail="Speech text cannot be empty.")
+    if len(clean_text) > 3000:
+        raise HTTPException(status_code=413, detail="Use the buffered speech endpoint for text longer than 3000 characters.")
+
+    voice = os.getenv("EDGE_TTS_VOICE", "en-US-AriaNeural").strip() or "en-US-AriaNeural"
+
+    async def generate_audio():
+        started = time.perf_counter()
+        first_audio_logged = False
+        audio_bytes = 0
+        try:
+            communicator = edge_tts.Communicate(clean_text, voice)
+            async for chunk in communicator.stream():
+                if chunk.get("type") != "audio":
+                    continue
+                audio = chunk.get("data")
+                if not audio:
+                    continue
+                if not first_audio_logged:
+                    logger.info(
+                        "edge_tts_first_audio voice=%s first_chunk_ms=%s",
+                        voice, round((time.perf_counter() - started) * 1000),
+                    )
+                    first_audio_logged = True
+                audio_bytes += len(audio)
+                yield audio
+            logger.info(
+                "edge_tts_stream_completed voice=%s characters=%s audio_bytes=%s elapsed_ms=%s",
+                voice, len(clean_text), audio_bytes,
+                round((time.perf_counter() - started) * 1000),
+            )
+            if not audio_bytes:
+                logger.warning("edge_tts_stream_empty voice=%s", voice)
+        except Exception:
+            logger.exception("edge_tts_stream_failed voice=%s", voice)
+            raise
+
+    return StreamingResponse(
+        generate_audio(),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/v1/tts")
