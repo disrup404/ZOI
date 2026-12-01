@@ -1,0 +1,160 @@
+package com.chronodisrupt.zoi
+
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+
+data class JaneCloudMessage(val role: String, val content: String)
+data class JaneCloudConversation(
+    val id: String,
+    val title: String,
+    val messages: List<JaneCloudMessage>,
+    val updatedAt: Long
+)
+
+object JaneFirebase {
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+
+    fun ensureGuest(onComplete: (FirebaseUser?, Exception?) -> Unit) {
+        val current = auth.currentUser
+        if (current != null) {
+            saveProfile(current)
+            onComplete(current, null)
+            return
+        }
+        auth.signInAnonymously()
+            .addOnSuccessListener { result ->
+                val user = result.user
+                if (user != null) saveProfile(user)
+                onComplete(user, null)
+            }
+            .addOnFailureListener { error -> onComplete(null, error) }
+    }
+
+    fun registerOrLink(
+        displayName: String,
+        email: String,
+        password: String,
+        onComplete: (FirebaseUser?, Exception?) -> Unit
+    ) {
+        val credential = EmailAuthProvider.getCredential(email.trim(), password)
+        val current = auth.currentUser
+        val task = if (current?.isAnonymous == true) {
+            current.linkWithCredential(credential)
+        } else {
+            auth.createUserWithEmailAndPassword(email.trim(), password)
+        }
+        task.addOnSuccessListener { result ->
+            val user = result.user
+            if (user == null) {
+                onComplete(null, IllegalStateException("Firebase did not return the new account."))
+                return@addOnSuccessListener
+            }
+            val cleanName = displayName.trim()
+            val profileTask = if (cleanName.isNotEmpty()) {
+                user.updateProfile(
+                    com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                        .setDisplayName(cleanName)
+                        .build()
+                )
+            } else {
+                com.google.android.gms.tasks.Tasks.forResult<Void>(null)
+            }
+            profileTask.addOnCompleteListener {
+                saveProfile(user)
+                onComplete(user, null)
+            }
+        }.addOnFailureListener { error ->
+            onComplete(null, error)
+        }
+    }
+
+    fun signIn(email: String, password: String, onComplete: (FirebaseUser?, Exception?) -> Unit) {
+        auth.signInWithEmailAndPassword(email.trim(), password)
+            .addOnSuccessListener { result ->
+                val user = result.user
+                if (user != null) saveProfile(user)
+                onComplete(user, null)
+            }
+            .addOnFailureListener { error -> onComplete(null, error) }
+    }
+
+    fun sendPasswordReset(email: String, onComplete: (Exception?) -> Unit) {
+        auth.sendPasswordResetEmail(email.trim())
+            .addOnSuccessListener { onComplete(null) }
+            .addOnFailureListener { onComplete(it) }
+    }
+
+    fun signOutToGuest(onComplete: (FirebaseUser?, Exception?) -> Unit) {
+        auth.signOut()
+        ensureGuest(onComplete)
+    }
+
+    fun saveConversation(uid: String, conversation: JaneCloudConversation) {
+        val messages = conversation.messages.takeLast(50).map {
+            mapOf("role" to it.role, "content" to it.content.take(8000))
+        }
+        val data = mapOf(
+            "title" to conversation.title.take(100),
+            "updatedAt" to conversation.updatedAt,
+            "messages" to messages
+        )
+        db.collection("users").document(uid)
+            .collection("conversations").document(conversation.id)
+            .set(data, SetOptions.merge())
+            .addOnFailureListener { error ->
+                android.util.Log.w("JaneFirebase", "conversation_save_failed", error)
+            }
+    }
+
+    fun loadConversations(
+        uid: String,
+        onComplete: (List<JaneCloudConversation>?, Exception?) -> Unit
+    ) {
+        db.collection("users").document(uid)
+            .collection("conversations")
+            .orderBy("updatedAt", Query.Direction.DESCENDING)
+            .limit(30)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                val conversations = snapshot.documents.mapNotNull { document ->
+                    val savedMessages = document.get("messages") as? List<*> ?: emptyList<Any>()
+                    val parsedMessages = savedMessages.mapNotNull { item ->
+                        val fields = item as? Map<*, *> ?: return@mapNotNull null
+                        val role = fields["role"] as? String ?: return@mapNotNull null
+                        val content = fields["content"] as? String ?: return@mapNotNull null
+                        if (role !in setOf("user", "assistant") || content.isBlank()) null
+                        else JaneCloudMessage(role, content)
+                    }
+                    if (parsedMessages.isEmpty()) return@mapNotNull null
+                    JaneCloudConversation(
+                        id = document.id,
+                        title = document.getString("title") ?: "Conversation",
+                        messages = parsedMessages,
+                        updatedAt = document.getLong("updatedAt") ?: 0L
+                    )
+                }
+                onComplete(conversations, null)
+            }
+            .addOnFailureListener { error -> onComplete(null, error) }
+    }
+
+    private fun saveProfile(user: FirebaseUser) {
+        val data = mapOf(
+            "uid" to user.uid,
+            "email" to (user.email ?: ""),
+            "displayName" to (user.displayName ?: ""),
+            "isAnonymous" to user.isAnonymous,
+            "lastSeenAt" to System.currentTimeMillis()
+        )
+        db.collection("users").document(user.uid)
+            .set(data, SetOptions.merge())
+            .addOnFailureListener { error ->
+                android.util.Log.w("JaneFirebase", "profile_save_failed", error)
+            }
+    }
+}
