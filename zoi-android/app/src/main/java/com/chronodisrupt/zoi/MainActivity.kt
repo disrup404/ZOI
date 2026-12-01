@@ -927,8 +927,9 @@ private fun JaneChatScreen(
                             .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
                         context.startActivity(intent)
                         "Opening Clock to set the alarm. Confirm it there; I won't pretend it's saved before Android says so."
-                    } catch (_: Exception) {
-                        "I couldn't find a Clock app that accepts alarm requests."
+                    } catch (error: Exception) {
+                        Log.e("JaneDeviceAction", "ACTION_SET_ALARM failed for $hour:$minute", error)
+                        "Android couldn't pass the alarm request to a Clock app. Check that your Clock app is installed and updated, then try again."
                     }
                 }
             }
@@ -1420,6 +1421,7 @@ private fun JaneChatScreen(
                 thinking = busy,
                 lastUser = lastVoiceUser,
                 lastReply = lastVoiceReply,
+                errorMessage = errorText,
                 onSwitchToText = {
                     if (listening) onStopListening()
                     listening = false
@@ -1879,6 +1881,7 @@ private fun JaneVoiceScreen(
     thinking: Boolean,
     lastUser: String,
     lastReply: String,
+    errorMessage: String,
     onSwitchToText: () -> Unit,
     onClose: () -> Unit,
     onMicClick: () -> Unit
@@ -1945,6 +1948,9 @@ private fun JaneVoiceScreen(
             )
         }
         Spacer(Modifier.height(28.dp))
+        if (errorMessage.isNotBlank()) {
+            Text(errorMessage, color = Color(0xFFFF9292), fontSize = 11.sp, lineHeight = 16.sp)
+        }
         if (lastUser.isNotBlank() || lastReply.isNotBlank()) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
