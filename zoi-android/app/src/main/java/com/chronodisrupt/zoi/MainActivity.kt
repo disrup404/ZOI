@@ -14,6 +14,7 @@ import android.media.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import android.content.Context
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun speak(text: String) {
         val cleanText = text.trim().take(5000)
         if (cleanText.isEmpty()) return
