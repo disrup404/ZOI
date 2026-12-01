@@ -1,5 +1,3 @@
-
-cat > docs/ARCHITECTURE.md <<'EOF'
 # ZOI — System Architecture
 
 Version: 0.2
@@ -331,7 +329,3 @@ Development strategy:
 - Verify actions before reporting success.
 - Document architectural changes.
 - Treat safety and privacy as core engineering requirements.
-EOF
-
-git add docs/ARCHITECTURE.md
-git commit -m "Redefine Zoi as a voice-first personal AI companion"
