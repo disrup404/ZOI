@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -61,6 +62,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,6 +81,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,9 +117,11 @@ import org.json.JSONObject
 import java.io.IOException
 import java.io.File
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private data class ChatMessage(val role: String, val content: String)
+private data class ChatSession(val id: String, val title: String, val messages: List<ChatMessage>, val updatedAt: Long)
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -464,14 +475,14 @@ private fun JaneWelcomeScreen(onContinue: () -> Unit) {
             RobotCompanion(listening = false, thinking = false)
             Spacer(Modifier.height(22.dp))
             Text(
-                "Hello, I'm Jane.",
+                "Hello there",
                 color = Color(0xFFF3F6FA),
                 fontSize = 27.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "Your personal AI assistant.",
+                "I'm Jane, your personal assistant.",
                 color = Color(0xFF62C8FF),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
@@ -605,8 +616,47 @@ private fun JaneChatScreen(
             overlayActive = true
         }
     }
-    val messages = remember { mutableStateListOf<ChatMessage>() }
-    var showHome by remember { mutableStateOf(true) }
+    val chatSessions = remember {
+        mutableStateListOf<ChatSession>().apply {
+            val stored = preferences.getString("chat_sessions", "[]") ?: "[]"
+            try {
+                val array = JSONArray(stored)
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val savedMessages = item.optJSONArray("messages") ?: JSONArray()
+                    val parsedMessages = mutableListOf<ChatMessage>()
+                    for (j in 0 until savedMessages.length()) {
+                        val saved = savedMessages.optJSONObject(j) ?: continue
+                        val role = saved.optString("role")
+                        val content = saved.optString("content")
+                        if (role in setOf("user", "assistant") && content.isNotBlank()) {
+                            parsedMessages.add(ChatMessage(role, content))
+                        }
+                    }
+                    if (parsedMessages.isNotEmpty()) {
+                        add(ChatSession(
+                            item.optString("id", UUID.randomUUID().toString()),
+                            item.optString("title", "Conversation"),
+                            parsedMessages,
+                            item.optLong("updatedAt", 0L)
+                        ))
+                    }
+                }
+                sortByDescending { it.updatedAt }
+            } catch (_: Exception) {
+                clear()
+            }
+        }
+    }
+    var activeChatId by remember { mutableStateOf(chatSessions.firstOrNull()?.id ?: UUID.randomUUID().toString()) }
+    val messages = remember {
+        mutableStateListOf<ChatMessage>().apply {
+            chatSessions.firstOrNull()?.messages?.let { addAll(it) }
+        }
+    }
+    var showHome by remember { mutableStateOf(messages.isEmpty()) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
     var pendingScreenImage by remember { mutableStateOf<String?>(null) }
     var pendingFileContext by remember { mutableStateOf<String?>(null) }
     val screenCaptureLauncher = rememberLauncherForActivityResult(
