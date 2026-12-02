@@ -273,6 +273,31 @@ DEVICE_TOOLS = [
 ]
 
 
+async def require_firebase_user(
+    authorization: str | None = Header(default=None),
+) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
+
+    token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
+
+    try:
+        claims = await asyncio.to_thread(
+            id_token.verify_firebase_token,
+            token,
+            _firebase_auth_request,
+            audience=FIREBASE_PROJECT_ID,
+        )
+        uid = claims.get("sub")
+        if not isinstance(uid, str) or not uid:
+            raise ValueError("Firebase token has no user subject")
+        return uid
+    except Exception:
+        logger.warning("firebase_auth_rejected")
+        raise HTTPException(status_code=401, detail="Your Jane session is invalid or expired. Reopen Jane and try again.")
+
 @app.get("/")
 async def root():
     return {"name": APP_NAME, "status": "online", "version": app.version}
@@ -295,7 +320,10 @@ async def health(request: Request):
 
 
 @app.get("/v1/tts/stream")
-async def text_to_speech_stream(text: str):
+async def text_to_speech_stream(
+    text: str,
+    _authenticated_uid: str = Depends(require_firebase_user),
+):
     """Stream Microsoft's Edge TTS audio chunks as soon as they are generated.
 
     Android's MediaPlayer can consume this HTTP audio stream directly, avoiding
@@ -349,7 +377,10 @@ async def text_to_speech_stream(text: str):
 
 
 @app.post("/v1/tts")
-async def text_to_speech(payload: TTSRequest):
+async def text_to_speech(
+    payload: TTSRequest,
+    _authenticated_uid: str = Depends(require_firebase_user),
+):
     """Generate speech with Microsoft's online Edge Read Aloud voices.
 
     This service does not require an API key. It does require an active
@@ -404,32 +435,6 @@ async def text_to_speech(payload: TTSRequest):
             status_code=502,
             detail="Jane couldn't generate speech right now. Check the connection and try again.",
         )
-
-
-async def require_firebase_user(
-    authorization: str | None = Header(default=None),
-) -> str:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
-
-    token = authorization[7:].strip()
-    if not token:
-        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
-
-    try:
-        claims = await asyncio.to_thread(
-            id_token.verify_firebase_token,
-            token,
-            _firebase_auth_request,
-            audience=FIREBASE_PROJECT_ID,
-        )
-        uid = claims.get("sub")
-        if not isinstance(uid, str) or not uid:
-            raise ValueError("Firebase token has no user subject")
-        return uid
-    except Exception:
-        logger.warning("firebase_auth_rejected")
-        raise HTTPException(status_code=401, detail="Your Jane session is invalid or expired. Reopen Jane and try again.")
 
 
 @app.post("/v1/chat", response_model=ChatResponse)
