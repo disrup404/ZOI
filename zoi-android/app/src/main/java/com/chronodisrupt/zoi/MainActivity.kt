@@ -2519,7 +2519,7 @@ private const val API_BASE_URL = "https://zoi-core.onrender.com"
 
 private fun warmBackend() {
     val now = SystemClock.elapsedRealtime()
-    if (now - lastBackendWarmAt < 5 * 60 * 1000L) return
+    if (lastBackendWarmAt != 0L && now - lastBackendWarmAt < 5 * 60 * 1000L) return
     lastBackendWarmAt = now
     val startedAt = now
     val request = Request.Builder()
