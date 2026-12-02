@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private var streamPlayer: ExoPlayer? = null
     @Volatile private var bufferedSpeechCall: Call? = null
+    private var pendingSpeechChunks: MutableList<String> = mutableListOf()
     @Volatile private var speechGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -204,201 +205,123 @@ class MainActivity : ComponentActivity() {
         val generation = ++speechGeneration
         bufferedSpeechCall?.cancel()
         bufferedSpeechCall = null
+        pendingSpeechChunks = splitSpeechIntoChunks(cleanText).toMutableList()
         onPlaybackStateChanged(false)
         releaseCurrentPlayer()
+        playNextSpeechChunk(generation, onPlaybackStateChanged)
+    }
 
-        // Use Media3 with a deliberately small start buffer. This begins
-        // playback from the Edge TTS HTTP stream without downloading the full MP3.
-        if (cleanText.length <= 3000) {
-            val streamStartedAt = SystemClock.elapsedRealtime()
-            val streamUri = Uri.parse("$API_BASE_URL/v1/tts/stream")
-                .buildUpon()
-                .appendQueryParameter("text", cleanText)
-                .build()
-            mainHandler.post {
-                if (generation != speechGeneration || isFinishing || isDestroyed) return@post
-                try {
-                    releaseCurrentPlayer()
-                    val lowLatencyLoadControl = DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(
-                            500,
-                            10000,
-                            150,
-                            500
-                        )
-                        .build()
-                    val player = ExoPlayer.Builder(this@MainActivity)
-                        .setLoadControl(lowLatencyLoadControl)
-                        .build()
-                    streamPlayer = player
-                    player.addListener(object : Player.Listener {
-                        override fun onIsPlayingChanged(isPlaying: Boolean) {
-                            if (generation == speechGeneration && !isFinishing && !isDestroyed) onPlaybackStateChanged(isPlaying)
+    private fun splitSpeechIntoChunks(text: String, maxChars: Int = 2600): List<String> {
+        val chunks = mutableListOf<String>()
+        var remaining = text.trim()
+        while (remaining.length > maxChars) {
+            val punctuationCut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '\\n'), maxChars)
+            val spaceCut = remaining.lastIndexOf(' ', maxChars)
+            val cut = when {
+                punctuationCut >= maxChars / 2 -> punctuationCut + 1
+                spaceCut >= maxChars / 2 -> spaceCut
+                else -> maxChars
+            }
+            chunks.add(remaining.substring(0, cut).trim())
+            remaining = remaining.substring(cut).trim()
+        }
+        if (remaining.isNotEmpty()) chunks.add(remaining)
+        return chunks
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun playNextSpeechChunk(
+        generation: Int,
+        onPlaybackStateChanged: (Boolean) -> Unit
+    ) {
+        if (generation != speechGeneration || isFinishing || isDestroyed) return
+        if (pendingSpeechChunks.isEmpty()) {
+            onPlaybackStateChanged(false)
+            return
+        }
+
+        val chunk = pendingSpeechChunks.removeAt(0)
+        val streamStartedAt = SystemClock.elapsedRealtime()
+        val streamUri = Uri.parse("$API_BASE_URL/v1/tts/stream")
+            .buildUpon()
+            .appendQueryParameter("text", chunk)
+            .build()
+
+        mainHandler.post {
+            if (generation != speechGeneration || isFinishing || isDestroyed) return@post
+            try {
+                releaseCurrentPlayer()
+                val lowLatencyLoadControl = DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(500, 10000, 150, 500)
+                    .build()
+                val player = ExoPlayer.Builder(this@MainActivity)
+                    .setLoadControl(lowLatencyLoadControl)
+                    .build()
+                streamPlayer = player
+                player.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (isPlaying && generation == speechGeneration &&
+                            !isFinishing && !isDestroyed
+                        ) {
+                            onPlaybackStateChanged(true)
                         }
+                    }
 
-                        override fun onPlaybackStateChanged(playbackState: Int) {
-                            if (playbackState == Player.STATE_READY &&
-                                generation == speechGeneration &&
-                                !isFinishing && !isDestroyed
-                            ) {
-                                Log.i(
-                                    "JaneVoice",
-                                    "edge_tts_exoplayer_ready elapsed_ms=${SystemClock.elapsedRealtime() - streamStartedAt}"
-                                )
-                            }
-                            if (playbackState == Player.STATE_ENDED) {
-                                if (generation == speechGeneration) onPlaybackStateChanged(false)
-                                player.release()
-                                if (streamPlayer === player) streamPlayer = null
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY &&
+                            generation == speechGeneration &&
+                            !isFinishing && !isDestroyed
+                        ) {
+                            Log.i(
+                                "JaneVoice",
+                                "edge_tts_exoplayer_ready elapsed_ms=${SystemClock.elapsedRealtime() - streamStartedAt}"
+                            )
+                        }
+                        if (playbackState == Player.STATE_ENDED) {
+                            player.release()
+                            if (streamPlayer === player) streamPlayer = null
+                            if (generation == speechGeneration) {
+                                if (pendingSpeechChunks.isNotEmpty()) {
+                                    playNextSpeechChunk(generation, onPlaybackStateChanged)
+                                } else {
+                                    onPlaybackStateChanged(false)
+                                }
                             }
                         }
+                    }
 
-                        override fun onPlayerError(error: PlaybackException) {
-                            Log.w("JaneVoice", "edge_tts_exoplayer_failed", error)
-                            if (generation == speechGeneration) onPlaybackStateChanged(false)
-                            if (generation == speechGeneration && !isFinishing && !isDestroyed) {
+                    override fun onPlayerError(error: PlaybackException) {
+                        Log.w("JaneVoice", "edge_tts_exoplayer_failed", error)
+                        if (generation == speechGeneration) {
+                            pendingSpeechChunks.clear()
+                            onPlaybackStateChanged(false)
+                            if (!isFinishing && !isDestroyed) {
                                 Toast.makeText(
                                     this@MainActivity,
                                     "Jane couldn't play the streamed voice. Check your connection and try again.",
                                     Toast.LENGTH_LONG
                                 ).show()
                             }
-                            player.release()
-                            if (streamPlayer === player) streamPlayer = null
                         }
-                    })
-                    player.setMediaItem(MediaItem.fromUri(streamUri))
-                    player.prepare()
-                    player.playWhenReady = true
-                } catch (e: Exception) {
-                    Log.w("JaneVoice", "edge_tts_stream_setup_failed", e)
-                    releaseCurrentPlayer()
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Jane's streamed audio couldn't start: ${e.localizedMessage ?: "unknown error"}",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+                        player.release()
+                        if (streamPlayer === player) streamPlayer = null
+                    }
+                })
+                player.setMediaItem(MediaItem.fromUri(streamUri))
+                player.prepare()
+                player.playWhenReady = true
+            } catch (e: Exception) {
+                Log.w("JaneVoice", "edge_tts_stream_setup_failed", e)
+                pendingSpeechChunks.clear()
+                releaseCurrentPlayer()
+                if (generation == speechGeneration) onPlaybackStateChanged(false)
+                Toast.makeText(
+                    this@MainActivity,
+                    "Jane's streamed audio couldn't start: ${e.localizedMessage ?: "unknown error"}",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-            return
         }
-
-        val requestBody = JSONObject().put("text", cleanText).toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaType())
-        val request = Request.Builder()
-            .url("$API_BASE_URL/v1/tts")
-            .post(requestBody)
-            .build()
-
-        val speechCall = httpClient.newCall(request)
-        bufferedSpeechCall = speechCall
-        speechCall.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (bufferedSpeechCall === call) bufferedSpeechCall = null
-                Log.w("JaneVoice", "edge_tts_request_failed", e)
-                mainHandler.post {
-                    if (generation == speechGeneration && !isFinishing && !isDestroyed) {
-                        Toast.makeText(this@MainActivity, "Jane's voice service couldn't be reached. Check your connection.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                if (bufferedSpeechCall === call) bufferedSpeechCall = null
-                val audioBytes = response.use {
-                    if (!it.isSuccessful) {
-                        val errorCode = it.code
-                        val errorBody = it.body?.string().orEmpty()
-                        Log.w("JaneVoice", "edge_tts_http_error status=$errorCode body=${errorBody.take(500)}")
-                        mainHandler.post {
-                            if (generation == speechGeneration && !isFinishing && !isDestroyed) {
-                                val detail = try {
-                                    JSONObject(errorBody).optString("detail").ifBlank { "HTTP $errorCode" }
-                                } catch (_: Exception) { "HTTP $errorCode" }
-                                android.app.AlertDialog.Builder(this@MainActivity)
-                                    .setTitle("Jane's voice error")
-                                    .setMessage(detail)
-                                    .setPositiveButton("OK", null)
-                                    .show()
-                            }
-                        }
-                        null
-                    } else {
-                        it.body?.bytes()
-                    }
-                } ?: return
-
-                if (audioBytes.isEmpty()) {
-                    Log.w("JaneVoice", "edge_tts_returned_empty_audio")
-                    mainHandler.post {
-                        if (generation == speechGeneration) Toast.makeText(this@MainActivity, "Jane's voice service returned empty audio.", Toast.LENGTH_LONG).show()
-                    }
-                    return
-                }
-
-                val audioFile = File(cacheDir, "jane-voice-$generation.mp3")
-                try {
-                    audioFile.writeBytes(audioBytes)
-                } catch (e: IOException) {
-                    Log.w("JaneVoice", "could_not_cache_voice_audio", e)
-                    mainHandler.post {
-                        if (generation == speechGeneration) Toast.makeText(this@MainActivity, "Jane couldn't prepare the voice audio.", Toast.LENGTH_LONG).show()
-                    }
-                    return
-                }
-
-                mainHandler.post {
-                    if (generation != speechGeneration || isFinishing || isDestroyed) {
-                        audioFile.delete()
-                        return@post
-                    }
-                    try {
-                        releaseCurrentPlayer()
-                        val player = MediaPlayer()
-                        mediaPlayer = player
-                        player.setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .build()
-                        )
-                        player.setVolume(1.0f, 1.0f)
-                        player.setDataSource(audioFile.absolutePath)
-                        player.setOnPreparedListener {
-                            if (generation == speechGeneration && !isFinishing && !isDestroyed) {
-                                Log.i("JaneVoice", "edge_tts_playback_started bytes=${audioBytes.size}")
-                                it.start()
-                                onPlaybackStateChanged(true)
-                            } else {
-                                it.release()
-                                audioFile.delete()
-                            }
-                        }
-                        player.setOnCompletionListener {
-                            it.release()
-                            if (generation == speechGeneration) onPlaybackStateChanged(false)
-                            if (mediaPlayer === it) mediaPlayer = null
-                            audioFile.delete()
-                        }
-                        player.setOnErrorListener { failedPlayer, what, extra ->
-                            Log.w("JaneVoice", "audio_playback_error what=$what extra=$extra")
-                            if (generation == speechGeneration) onPlaybackStateChanged(false)
-                            Toast.makeText(this@MainActivity, "Jane received audio but Android couldn't play it (error $what).", Toast.LENGTH_LONG).show()
-                            failedPlayer.release()
-                            if (mediaPlayer === failedPlayer) mediaPlayer = null
-                            audioFile.delete()
-                            true
-                        }
-                        player.prepareAsync()
-                    } catch (e: Exception) {
-                        Log.w("JaneVoice", "audio_player_setup_failed", e)
-                        Toast.makeText(this@MainActivity, "Jane's audio player failed: ${e.localizedMessage ?: "unknown error"}", Toast.LENGTH_LONG).show()
-                        releaseCurrentPlayer()
-                        audioFile.delete()
-                    }
-                }
-            }
-        })
     }
 
     private fun releaseCurrentPlayer() {
@@ -426,6 +349,7 @@ class MainActivity : ComponentActivity() {
 
     private fun stopSpeaking(onPlaybackStateChanged: (Boolean) -> Unit) {
         speechGeneration++
+        pendingSpeechChunks.clear()
         bufferedSpeechCall?.cancel()
         bufferedSpeechCall = null
         onPlaybackStateChanged(false)
