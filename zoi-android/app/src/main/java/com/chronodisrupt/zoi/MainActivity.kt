@@ -125,6 +125,7 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import com.google.firebase.auth.FirebaseAuth
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseUser
 import java.io.IOException
 import java.io.File
@@ -2556,6 +2557,28 @@ private fun warmBackend() {
 }
 
 private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    .addInterceptor { chain ->
+        val original = chain.request()
+        if (original.url.encodedPath != "/v1/chat") {
+            chain.proceed(original)
+        } else {
+            val user = FirebaseAuth.getInstance().currentUser
+            val token = try {
+                user?.let { Tasks.await(it.getIdToken(false)).token }
+            } catch (error: Exception) {
+                Log.w("JaneAuth", "firebase_id_token_fetch_failed", error)
+                null
+            }
+            val authenticatedRequest = if (!token.isNullOrBlank()) {
+                original.newBuilder()
+                    .header("Authorization", "Bearer $token")
+                    .build()
+            } else {
+                original
+            }
+            chain.proceed(authenticatedRequest)
+        }
+    }
     .connectTimeout(20, TimeUnit.SECONDS)
     .readTimeout(90, TimeUnit.SECONDS)
     .writeTimeout(20, TimeUnit.SECONDS)
