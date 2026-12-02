@@ -4,6 +4,8 @@ import json
 import logging
 import os
 import time
+
+import requests
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -21,7 +23,7 @@ APP_NAME = "Jane Core"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODE = "chat"
 FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "jane-a599a").strip()
-_firebase_certificate_session = CacheControl(httpx.Client()._transport._pool if False else __import__("requests").Session())
+_firebase_certificate_session = CacheControl(requests.Session())
 _firebase_auth_request = GoogleAuthRequest(session=_firebase_certificate_session)
 DEFAULT_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
 MODELS = {
