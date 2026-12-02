@@ -2529,6 +2529,7 @@ private fun warmBackend() {
 
     httpClient.newCall(request).enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
+            if (lastBackendWarmAt == startedAt) lastBackendWarmAt = 0L
             Log.w(
                 "JaneNetwork",
                 "backend_warmup_failed elapsed_ms=${SystemClock.elapsedRealtime() - startedAt}",
@@ -2537,6 +2538,7 @@ private fun warmBackend() {
         }
 
         override fun onResponse(call: Call, response: Response) {
+            if (!response.isSuccessful && lastBackendWarmAt == startedAt) lastBackendWarmAt = 0L
             val body = response.body?.string().orEmpty()
             val elapsedMs = SystemClock.elapsedRealtime() - startedAt
             val uptimeSeconds = try {
