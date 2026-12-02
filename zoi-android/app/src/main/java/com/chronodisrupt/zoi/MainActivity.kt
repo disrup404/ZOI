@@ -476,7 +476,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         speechRecognizer?.destroy()
-        stopSpeaking()
+        stopSpeaking { }
         super.onDestroy()
     }
 }
