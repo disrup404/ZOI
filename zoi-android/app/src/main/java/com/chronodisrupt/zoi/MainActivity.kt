@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
         val chunks = mutableListOf<String>()
         var remaining = text.trim()
         while (remaining.length > maxChars) {
-            val punctuationCut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '\\n'), maxChars)
+            val punctuationCut = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '\n'), maxChars)
             val spaceCut = remaining.lastIndexOf(' ', maxChars)
             val cut = when {
                 punctuationCut >= maxChars / 2 -> punctuationCut + 1
