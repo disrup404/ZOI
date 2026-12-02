@@ -55,6 +55,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -806,6 +807,7 @@ private fun JaneChatScreen(
     }
     var dialAfterContactPick by remember { mutableStateOf(false) }
     var smsAfterContactPickMessage by remember { mutableStateOf<String?>(null) }
+    var whatsappAfterContactPickMessage by remember { mutableStateOf<String?>(null) }
     val contactPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -826,8 +828,23 @@ private fun JaneChatScreen(
             } catch (_: Exception) { null }
             if (selected != null) {
                 val (name, number) = selected
+                val whatsappMessage = whatsappAfterContactPickMessage
                 val smsMessage = smsAfterContactPickMessage
-                if (smsMessage != null && number.isNotBlank()) {
+                if (whatsappMessage != null && number.isNotBlank()) {
+                    try {
+                        var digits = number.filter { it.isDigit() }
+                        if (digits.length == 11 && digits.startsWith("0")) digits = "234" + digits.drop(1)
+                        if (digits.length < 7) throw IllegalArgumentException("Invalid WhatsApp number")
+                        val whatsappUri = Uri.parse("https://wa.me/$digits")
+                            .buildUpon().appendQueryParameter("text", whatsappMessage).build()
+                        val whatsappIntent = Intent(Intent.ACTION_VIEW, whatsappUri)
+                            .setPackage("com.whatsapp")
+                        context.startActivity(whatsappIntent)
+                        messages.add(ChatMessage("assistant", "I've prepared your WhatsApp message for $name. Check the chat and tap Send when you're ready."))
+                    } catch (_: Exception) {
+                        messages.add(ChatMessage("assistant", "I found $name, but couldn't open WhatsApp with the drafted message. Check that WhatsApp is installed and that the contact has a WhatsApp account."))
+                    }
+                } else if (smsMessage != null && number.isNotBlank()) {
                     try {
                         val smsIntent = Intent(
                             Intent.ACTION_SENDTO,
@@ -854,6 +871,7 @@ private fun JaneChatScreen(
         }
         dialAfterContactPick = false
         smsAfterContactPickMessage = null
+        whatsappAfterContactPickMessage = null
     }
     var readSelectedTextFile by remember { mutableStateOf(false) }
     val filePicker = rememberLauncherForActivityResult(
@@ -1179,6 +1197,18 @@ private fun JaneChatScreen(
                     }
                 }
             }
+            "compose_whatsapp_to_contact" -> {
+                val message = args.optString("message").trim()
+                if (message.isBlank()) {
+                    "I need the message before I can prepare a WhatsApp draft."
+                } else {
+                    whatsappAfterContactPickMessage = message
+                    smsAfterContactPickMessage = null
+                    dialAfterContactPick = false
+                    contactPicker.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
+                    "Choose the contact. I'll open their WhatsApp chat with the message filled in. You decide whether to send it."
+                }
+            }
             "compose_sms_to_contact" -> {
                 val message = args.optString("message").trim()
                 if (message.isBlank()) {
@@ -1216,15 +1246,14 @@ private fun JaneChatScreen(
                     "I need a valid email address and message before opening the email composer."
                 } else {
                     try {
-                        val intent = Intent(
-                            Intent.ACTION_SENDTO,
-                            Uri.parse("mailto:${Uri.encode(email)}")
-                        ).apply {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "message/rfc822"
+                            putExtra(Intent.EXTRA_EMAIL, arrayOf(email))
                             putExtra(Intent.EXTRA_SUBJECT, subject)
                             putExtra(Intent.EXTRA_TEXT, body)
                         }
-                        context.startActivity(intent)
-                        "I've prepared the email. Review it and send it yourself."
+                        context.startActivity(Intent.createChooser(intent, "Send email with"))
+                        "I've prepared the email with its recipient, subject and message. Review it in your email app and tap Send yourself."
                     } catch (_: Exception) {
                         "I couldn't open an email app on this phone."
                     }
@@ -1278,6 +1307,7 @@ private fun JaneChatScreen(
             "set_timer" -> "Start a ${args.optInt("seconds")} second timer"
             "create_calendar_event" -> "Create calendar event: ${args.optString("title")}"
             "compose_sms_to_contact" -> "Prepare text for a contact: ${args.optString("message").take(65)}"
+            "compose_whatsapp_to_contact" -> "Prepare WhatsApp message for a contact: ${args.optString("message").take(65)}"
             "compose_sms" -> "Prepare SMS to ${args.optString("phone_number")}: ${args.optString("message").take(65)}"
             "compose_email" -> "Prepare email to ${args.optString("email")}: ${args.optString("subject")}"
             else -> "Unsupported action"
@@ -1518,7 +1548,10 @@ private fun JaneChatScreen(
                                 .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF168BFF)))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("J", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            val profileInitial = (authUser.displayName?.firstOrNull()
+                                ?: authUser.email?.firstOrNull()
+                                ?: if (authUser.isAnonymous) 'G' else '?').uppercaseChar()
+                            Text(profileInitial.toString(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
@@ -1539,20 +1572,6 @@ private fun JaneChatScreen(
                         onClick = { startNewChat() },
                         colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
                             unselectedContainerColor = Color.Transparent,
-                            unselectedTextColor = Color(0xFFE7EDF5)
-                        )
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Home") },
-                        selected = showHome,
-                        onClick = {
-                            showHome = true
-                            voiceScreen = false
-                            drawerScope.launch { drawerState.close() }
-                        },
-                        colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = Color(0xFF173451),
-                            selectedTextColor = Color(0xFF75C9FF),
                             unselectedTextColor = Color(0xFFE7EDF5)
                         )
                     )
@@ -2041,7 +2060,7 @@ private fun JaneChatScreen(
                 BasicTextField(
                     value = input,
                     onValueChange = { input = it },
-                    modifier = Modifier.weight(1f).padding(start = 10.dp, top = 11.dp, bottom = 11.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 112.dp).padding(start = 10.dp, top = 7.dp, bottom = 7.dp),
                     enabled = !busy && !listening,
                     textStyle = androidx.compose.ui.text.TextStyle(
                         color = Color(0xFFF4F7FB),
@@ -2059,9 +2078,10 @@ private fun JaneChatScreen(
                             innerTextField()
                         }
                     },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendText(input) })
+                    singleLine = false,
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    keyboardActions = KeyboardActions()
                 )
 
                 Button(
