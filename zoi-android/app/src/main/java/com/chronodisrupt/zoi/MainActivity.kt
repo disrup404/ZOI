@@ -187,20 +187,21 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 JaneAppRoot(
                     startVoiceInput = intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false),
-                    onSpeak = { speak(it) },
+                    onSpeak = { text, stateChanged -> speak(text, stateChanged) },
                     onListen = { onText, onError -> startListening(onText, onError) },
                     onStopListening = { speechRecognizer?.stopListening() },
-                    onStopSpeaking = { stopSpeaking() }
+                    onStopSpeaking = { stateChanged -> stopSpeaking(stateChanged) }
                 )
             }
         }
     }
 
     @OptIn(UnstableApi::class)
-    private fun speak(text: String) {
+    private fun speak(text: String, onPlaybackStateChanged: (Boolean) -> Unit) {
         val cleanText = text.trim().take(5000)
         if (cleanText.isEmpty()) return
         val generation = ++speechGeneration
+        onPlaybackStateChanged(false)
         releaseCurrentPlayer()
 
         // Use Media3 with a deliberately small start buffer. This begins
@@ -228,6 +229,10 @@ class MainActivity : ComponentActivity() {
                         .build()
                     streamPlayer = player
                     player.addListener(object : Player.Listener {
+                        override fun onIsPlayingChanged(isPlaying: Boolean) {
+                            if (generation == speechGeneration && !isFinishing && !isDestroyed) onPlaybackStateChanged(isPlaying)
+                        }
+
                         override fun onPlaybackStateChanged(playbackState: Int) {
                             if (playbackState == Player.STATE_READY &&
                                 generation == speechGeneration &&
@@ -239,6 +244,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             if (playbackState == Player.STATE_ENDED) {
+                                if (generation == speechGeneration) onPlaybackStateChanged(false)
                                 player.release()
                                 if (streamPlayer === player) streamPlayer = null
                             }
@@ -246,6 +252,7 @@ class MainActivity : ComponentActivity() {
 
                         override fun onPlayerError(error: PlaybackException) {
                             Log.w("JaneVoice", "edge_tts_exoplayer_failed", error)
+                            if (generation == speechGeneration) onPlaybackStateChanged(false)
                             if (generation == speechGeneration && !isFinishing && !isDestroyed) {
                                 Toast.makeText(
                                     this@MainActivity,
@@ -354,6 +361,7 @@ class MainActivity : ComponentActivity() {
                             if (generation == speechGeneration && !isFinishing && !isDestroyed) {
                                 Log.i("JaneVoice", "edge_tts_playback_started bytes=${audioBytes.size}")
                                 it.start()
+                                onPlaybackStateChanged(true)
                             } else {
                                 it.release()
                                 audioFile.delete()
@@ -361,11 +369,13 @@ class MainActivity : ComponentActivity() {
                         }
                         player.setOnCompletionListener {
                             it.release()
+                            if (generation == speechGeneration) onPlaybackStateChanged(false)
                             if (mediaPlayer === it) mediaPlayer = null
                             audioFile.delete()
                         }
                         player.setOnErrorListener { failedPlayer, what, extra ->
                             Log.w("JaneVoice", "audio_playback_error what=$what extra=$extra")
+                            if (generation == speechGeneration) onPlaybackStateChanged(false)
                             Toast.makeText(this@MainActivity, "Jane received audio but Android couldn't play it (error $what).", Toast.LENGTH_LONG).show()
                             failedPlayer.release()
                             if (mediaPlayer === failedPlayer) mediaPlayer = null
@@ -407,8 +417,9 @@ class MainActivity : ComponentActivity() {
         mediaPlayer = null
     }
 
-    private fun stopSpeaking() {
+    private fun stopSpeaking(onPlaybackStateChanged: (Boolean) -> Unit) {
         speechGeneration++
+        onPlaybackStateChanged(false)
         releaseCurrentPlayer()
     }
 
@@ -938,6 +949,8 @@ private fun JaneChatScreen(
     var selectedMode by remember { mutableStateOf("chat") }
     var busy by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
+    val profileInitial = (authUser.displayName?.firstOrNull() ?: authUser.email?.firstOrNull() ?: if (authUser.isAnonymous) 'G' else '?').uppercaseChar()
     var voiceScreen by remember { mutableStateOf(false) }
     var lastVoiceUser by remember { mutableStateOf("") }
     var lastVoiceReply by remember { mutableStateOf("") }
@@ -1433,7 +1446,7 @@ private fun JaneChatScreen(
                             if (fileContextForRequest != null && pendingFileContext == fileContextForRequest) {
                                 pendingFileContext = null
                             }
-                            onSpeak(reply)
+                            onSpeak(reply) { speaking = it }
                         } catch (_: Exception) {
                             errorText = "Jane returned an unreadable response. Please try again."
                         }
@@ -1548,9 +1561,6 @@ private fun JaneChatScreen(
                                 .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF168BFF)))),
                             contentAlignment = Alignment.Center
                         ) {
-                            val profileInitial = (authUser.displayName?.firstOrNull()
-                                ?: authUser.email?.firstOrNull()
-                                ?: if (authUser.isAnonymous) 'G' else '?').uppercaseChar()
                             Text(profileInitial.toString(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(12.dp))
@@ -1698,6 +1708,7 @@ private fun JaneChatScreen(
             JaneVoiceScreen(
                 listening = listening,
                 thinking = busy,
+                speaking = speaking,
                 lastUser = lastVoiceUser,
                 lastReply = lastVoiceReply,
                 errorMessage = errorText,
@@ -1750,7 +1761,7 @@ private fun JaneChatScreen(
                         .clickable { drawerScope.launch { drawerState.open() } },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("J", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(profileInitial.toString(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.size(6.dp).background(if (busy) Color(0xFF62C8FF) else Color(0xFF5DE0BD), CircleShape))
@@ -1805,7 +1816,7 @@ private fun JaneChatScreen(
                                     onClick = {
                                         val firstResult = executeDeviceAction(pendingTaskActions.first())
                                         messages.add(ChatMessage("assistant", "Step 1 of ${pendingTaskActions.size}: $firstResult"))
-                                        onSpeak(firstResult)
+                                        onSpeak(firstResult) { speaking = it }
                                         taskStepIndex = 1
                                         taskExecutionStarted = true
                                         taskStepStatus = if (pendingTaskActions.size > 1) {
@@ -1825,7 +1836,7 @@ private fun JaneChatScreen(
                                         val index = taskStepIndex
                                         val result = executeDeviceAction(pendingTaskActions[index])
                                         messages.add(ChatMessage("assistant", "Step ${index + 1} of ${pendingTaskActions.size}: $result"))
-                                        onSpeak(result)
+                                        onSpeak(result) { speaking = it }
                                         taskStepIndex = index + 1
                                         if (taskStepIndex >= pendingTaskActions.size) {
                                             pendingTaskActions = emptyList()
@@ -2142,6 +2153,7 @@ private fun JaneChatScreen(
 private fun JaneVoiceScreen(
     listening: Boolean,
     thinking: Boolean,
+    speaking: Boolean,
     lastUser: String,
     lastReply: String,
     errorMessage: String,
@@ -2151,16 +2163,17 @@ private fun JaneVoiceScreen(
 ) {
     val transition = rememberInfiniteTransition()
     val pulse by transition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
+        initialValue = 0.94f,
+        targetValue = if (speaking || listening) 1.07f else 1.02f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
+            animation = tween(if (speaking) 650 else if (listening) 850 else 1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         )
     )
     val stateLabel = when {
         thinking -> "THINKING"
         listening -> "I'M LISTENING"
+        speaking -> "JANE IS SPEAKING"
         else -> "TAP THE MICROPHONE"
     }
     Column(
@@ -2180,14 +2193,14 @@ private fun JaneVoiceScreen(
         }
         Spacer(Modifier.weight(1f))
         Text(
-            if (thinking) "One moment" else if (listening) "I'm listening" else "Ready when you are",
+            if (thinking) "One moment" else if (listening) "I'm listening" else if (speaking) "Let me tell you" else "Ready when you are",
             color = Color(0xFFF3F6FC),
             fontSize = 23.sp,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            if (thinking) "Putting your request together…" else "Speak naturally. You don't need special commands.",
+            if (thinking) "Putting your request together…" else if (speaking) "Tap the microphone to interrupt me." else "Speak naturally. You don't need special commands.",
             color = Color(0xFF8F9EB2),
             fontSize = 12.sp
         )
