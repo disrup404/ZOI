@@ -9,14 +9,20 @@ from typing import Literal
 
 import edge_tts
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from cachecontrol import CacheControl
+from google.auth.transport.requests import Request as GoogleAuthRequest
+from google.oauth2 import id_token
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 APP_NAME = "Jane Core"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODE = "chat"
+FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "jane-a599a").strip()
+_firebase_certificate_session = CacheControl(httpx.Client()._transport._pool if False else __import__("requests").Session())
+_firebase_auth_request = GoogleAuthRequest(session=_firebase_certificate_session)
 DEFAULT_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
 MODELS = {
     "chat": os.getenv("OPENROUTER_CHAT_MODEL", DEFAULT_MODEL),
@@ -398,8 +404,38 @@ async def text_to_speech(payload: TTSRequest):
         )
 
 
+async def require_firebase_user(
+    authorization: str | None = Header(default=None),
+) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
+
+    token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
+
+    try:
+        claims = await asyncio.to_thread(
+            id_token.verify_firebase_token,
+            token,
+            _firebase_auth_request,
+            audience=FIREBASE_PROJECT_ID,
+        )
+        uid = claims.get("sub")
+        if not isinstance(uid, str) or not uid:
+            raise ValueError("Firebase token has no user subject")
+        return uid
+    except Exception:
+        logger.warning("firebase_auth_rejected")
+        raise HTTPException(status_code=401, detail="Your Jane session is invalid or expired. Reopen Jane and try again.")
+
+
 @app.post("/v1/chat", response_model=ChatResponse)
-async def chat(payload: ChatRequest, request: Request):
+async def chat(
+    payload: ChatRequest,
+    request: Request,
+    _authenticated_uid: str = Depends(require_firebase_user),
+):
     request_started = time.perf_counter()
     api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key:
