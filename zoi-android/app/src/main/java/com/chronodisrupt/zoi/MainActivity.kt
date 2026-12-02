@@ -17,6 +17,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -255,7 +257,9 @@ class MainActivity : ComponentActivity() {
                 val lowLatencyLoadControl = DefaultLoadControl.Builder()
                     .setBufferDurationsMs(500, 10000, 150, 500)
                     .build()
+                val authenticatedDataSource = OkHttpDataSource.Factory(httpClient)
                 val player = ExoPlayer.Builder(this@MainActivity)
+                    .setMediaSourceFactory(DefaultMediaSourceFactory(authenticatedDataSource))
                     .setLoadControl(lowLatencyLoadControl)
                     .build()
                 streamPlayer = player
@@ -2559,7 +2563,7 @@ private fun warmBackend() {
 private val httpClient: OkHttpClient = OkHttpClient.Builder()
     .addInterceptor { chain ->
         val original = chain.request()
-        if (original.url.encodedPath != "/v1/chat") {
+        if (original.url.encodedPath !in setOf("/v1/chat", "/v1/tts/stream", "/v1/tts")) {
             chain.proceed(original)
         } else {
             val user = FirebaseAuth.getInstance().currentUser
