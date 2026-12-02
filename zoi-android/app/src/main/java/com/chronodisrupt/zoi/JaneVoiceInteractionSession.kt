@@ -1,6 +1,7 @@
 package com.chronodisrupt.zoi
 
 import android.content.Intent
+import android.os.Bundle
 import android.graphics.Color
 import android.service.voice.VoiceInteractionSession
 import android.view.Gravity
@@ -10,6 +11,20 @@ import android.widget.TextView
 
 class JaneVoiceInteractionSession(context: android.content.Context) :
     VoiceInteractionSession(context) {
+
+    override fun onShow(args: Bundle?, showFlags: Int) {
+        super.onShow(args, showFlags)
+        val launch = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(MainActivity.EXTRA_LAUNCHED_AS_ASSISTANT, true)
+        }
+        try {
+            startVoiceActivity(launch)
+            hide()
+        } catch (error: Exception) {
+            android.util.Log.e("JaneAssistant", "Could not launch the voice screen from the assistant session", error)
+        }
+    }
 
     override fun onCreateContentView(): View {
         val container = LinearLayout(context).apply {
