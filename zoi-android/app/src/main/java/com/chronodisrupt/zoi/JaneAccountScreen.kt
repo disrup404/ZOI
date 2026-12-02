@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseUser
@@ -42,6 +44,18 @@ fun JaneAccountScreen(
     var displayName by remember { mutableStateOf(user.displayName.orEmpty()) }
     var email by remember { mutableStateOf(user.email.orEmpty()) }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    val accountFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Color(0xFFF4F7FB),
+        unfocusedTextColor = Color(0xFFF4F7FB),
+        focusedContainerColor = Color(0xFF111C2A),
+        unfocusedContainerColor = Color(0xFF111C2A),
+        focusedBorderColor = Color(0xFF55B9FF),
+        unfocusedBorderColor = Color(0xFF35485F),
+        focusedLabelColor = Color(0xFF75C9FF),
+        unfocusedLabelColor = Color(0xFF9BAABD),
+        cursorColor = Color(0xFF75C9FF)
+    )
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
     var feedbackIsError by remember { mutableStateOf(false) }
@@ -109,6 +123,7 @@ fun JaneAccountScreen(
                     OutlinedTextField(
                         value = displayName, onValueChange = { displayName = it },
                         label = { Text("Name (optional)") }, singleLine = true,
+                        colors = accountFieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -116,13 +131,20 @@ fun JaneAccountScreen(
                     value = email, onValueChange = { email = it },
                     label = { Text("Email address") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    colors = accountFieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
                     label = { Text("Password") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    colors = accountFieldColors,
+                    trailingIcon = {
+                        TextButton(onClick = { showPassword = !showPassword }) {
+                            Text(if (showPassword) "HIDE" else "SHOW", color = Color(0xFF75C9FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
