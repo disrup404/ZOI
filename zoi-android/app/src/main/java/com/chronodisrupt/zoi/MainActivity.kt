@@ -473,10 +473,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun JaneAppRoot(
     startVoiceInput: Boolean,
-    onSpeak: (String) -> Unit,
+    onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
-    onStopSpeaking: () -> Unit
+    onStopSpeaking: ((Boolean) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember {
@@ -645,10 +645,10 @@ private fun JaneWelcomeScreen(onContinue: () -> Unit) {
 @Composable
 private fun JaneChatScreen(
     startVoiceInput: Boolean,
-    onSpeak: (String) -> Unit,
+    onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
-    onStopSpeaking: () -> Unit,
+    onStopSpeaking: ((Boolean) -> Unit) -> Unit,
     authUser: FirebaseUser
 ) {
     val context = LocalContext.current
@@ -1703,14 +1703,14 @@ private fun JaneChatScreen(
                 errorMessage = errorText,
                 onSwitchToText = {
                     if (listening) onStopListening()
-                    onStopSpeaking()
+                    onStopSpeaking { speaking = it }
                     listening = false
                     voiceScreen = false
                     status = "SYSTEM ONLINE"
                 },
                 onClose = {
                     if (listening) onStopListening()
-                    onStopSpeaking()
+                    onStopSpeaking { speaking = it }
                     listening = false
                     voiceScreen = false
                     status = "SYSTEM ONLINE"
@@ -1721,7 +1721,7 @@ private fun JaneChatScreen(
                         listening = false
                         status = "SYSTEM ONLINE"
                     } else if (!busy) {
-                        onStopSpeaking()
+                        onStopSpeaking { speaking = it }
                         context.stopService(Intent(context, WakeWordService::class.java))
                         wakeWordActive = false
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -2086,7 +2086,7 @@ private fun JaneChatScreen(
 
                 Button(
                     onClick = {
-                        onStopSpeaking()
+                        onStopSpeaking { speaking = it }
                         if (listening) {
                             onStopListening()
                             listening = false
