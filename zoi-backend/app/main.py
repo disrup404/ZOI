@@ -470,7 +470,7 @@ async def chat(payload: ChatRequest, request: Request):
     body = {
         "model": selected_model,
         "messages": messages,
-        "max_tokens": 1200 if payload.mode in ("research", "think") else 900,
+        "max_tokens": 1200 if payload.mode in ("research", "think") else (650 if payload.mode == "chat" else 900),
     }
     if payload.mode == "think":
         body["reasoning"] = {"effort": "high"}
