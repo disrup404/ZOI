@@ -357,6 +357,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startListening(onText: (String) -> Unit, onError: (String) -> Unit) {
+        // A user can leave Jane open long enough for Render's free instance to sleep.
+        // Warm it as soon as voice input begins, while the user is speaking.
+        warmBackend()
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             onError("Speech recognition isn't available on this phone. Check that a speech recognition service is installed.")
             return
@@ -2512,8 +2515,13 @@ private fun openAssistantSettings(context: Context): Boolean {
 
 private const val API_BASE_URL = "https://zoi-core.onrender.com"
 
+@Volatile private var lastBackendWarmAt = 0L
+
 private fun warmBackend() {
-    val startedAt = SystemClock.elapsedRealtime()
+    val now = SystemClock.elapsedRealtime()
+    if (now - lastBackendWarmAt < 5 * 60 * 1000L) return
+    lastBackendWarmAt = now
+    val startedAt = now
     val request = Request.Builder()
         .url("$API_BASE_URL/health")
         .get()
