@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
     private var speechRecognizer: SpeechRecognizer? = null
     private var mediaPlayer: MediaPlayer? = null
     private var streamPlayer: ExoPlayer? = null
+    @Volatile private var bufferedSpeechCall: Call? = null
     @Volatile private var speechGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -201,6 +202,8 @@ class MainActivity : ComponentActivity() {
         val cleanText = text.trim().take(5000)
         if (cleanText.isEmpty()) return
         val generation = ++speechGeneration
+        bufferedSpeechCall?.cancel()
+        bufferedSpeechCall = null
         onPlaybackStateChanged(false)
         releaseCurrentPlayer()
 
@@ -287,8 +290,11 @@ class MainActivity : ComponentActivity() {
             .post(requestBody)
             .build()
 
-        httpClient.newCall(request).enqueue(object : Callback {
+        val speechCall = httpClient.newCall(request)
+        bufferedSpeechCall = speechCall
+        speechCall.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
+                if (bufferedSpeechCall === call) bufferedSpeechCall = null
                 Log.w("JaneVoice", "edge_tts_request_failed", e)
                 mainHandler.post {
                     if (generation == speechGeneration && !isFinishing && !isDestroyed) {
@@ -298,6 +304,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onResponse(call: Call, response: Response) {
+                if (bufferedSpeechCall === call) bufferedSpeechCall = null
                 val audioBytes = response.use {
                     if (!it.isSuccessful) {
                         val errorCode = it.code
@@ -419,6 +426,8 @@ class MainActivity : ComponentActivity() {
 
     private fun stopSpeaking(onPlaybackStateChanged: (Boolean) -> Unit) {
         speechGeneration++
+        bufferedSpeechCall?.cancel()
+        bufferedSpeechCall = null
         onPlaybackStateChanged(false)
         releaseCurrentPlayer()
     }
@@ -950,6 +959,8 @@ private fun JaneChatScreen(
     var busy by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
+    var activeChatCall by remember { mutableStateOf<Call?>(null) }
+    var chatRequestGeneration by remember { mutableStateOf(0) }
     val profileInitial = (authUser.displayName?.firstOrNull() ?: authUser.email?.firstOrNull() ?: if (authUser.isAnonymous) 'G' else '?').uppercaseChar()
     var voiceScreen by remember { mutableStateOf(false) }
     var lastVoiceUser by remember { mutableStateOf("") }
@@ -1391,10 +1402,15 @@ private fun JaneChatScreen(
             .build()
 
         val requestStartedAt = SystemClock.elapsedRealtime()
-        httpClient.newCall(request).enqueue(object : Callback {
+        val requestGeneration = ++chatRequestGeneration
+        val chatCall = httpClient.newCall(request)
+        activeChatCall = chatCall
+        chatCall.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Log.w("JaneNetwork", "chat_failed elapsed_ms=${SystemClock.elapsedRealtime() - requestStartedAt}", e)
                 mainHandler.post {
+                    if (requestGeneration != chatRequestGeneration) return@post
+                    if (activeChatCall === call) activeChatCall = null
                     busy = false
                     status = "SYSTEM ONLINE"
                     errorText = "I couldn't reach Jane Core. Check your connection and try again."
@@ -1405,6 +1421,8 @@ private fun JaneChatScreen(
                 val responseText = response.body?.string().orEmpty()
                 Log.i("JaneNetwork", "chat_completed elapsed_ms=${SystemClock.elapsedRealtime() - requestStartedAt} http=${response.code}")
                 mainHandler.post {
+                    if (requestGeneration != chatRequestGeneration) return@post
+                    if (activeChatCall === call) activeChatCall = null
                     busy = false
                     status = "SYSTEM ONLINE"
                     if (!response.isSuccessful) {
@@ -1455,6 +1473,16 @@ private fun JaneChatScreen(
                 response.close()
             }
         })
+    }
+
+    fun cancelPendingChat() {
+        chatRequestGeneration += 1
+        activeChatCall?.cancel()
+        activeChatCall = null
+        if (busy) {
+            busy = false
+            status = "SYSTEM ONLINE"
+        }
     }
 
     val wakeWordPermissionLauncher = rememberLauncherForActivityResult(
@@ -1713,6 +1741,7 @@ private fun JaneChatScreen(
                 lastReply = lastVoiceReply,
                 errorMessage = errorText,
                 onSwitchToText = {
+                    cancelPendingChat()
                     if (listening) onStopListening()
                     onStopSpeaking { speaking = it }
                     listening = false
@@ -1720,6 +1749,7 @@ private fun JaneChatScreen(
                     status = "SYSTEM ONLINE"
                 },
                 onClose = {
+                    cancelPendingChat()
                     if (listening) onStopListening()
                     onStopSpeaking { speaking = it }
                     listening = false
@@ -1731,7 +1761,8 @@ private fun JaneChatScreen(
                         onStopListening()
                         listening = false
                         status = "SYSTEM ONLINE"
-                    } else if (!busy) {
+                    } else {
+                        if (busy) cancelPendingChat()
                         onStopSpeaking { speaking = it }
                         context.stopService(Intent(context, WakeWordService::class.java))
                         wakeWordActive = false
