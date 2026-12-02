@@ -1084,15 +1084,20 @@ private fun JaneChatScreen(
             }
             "open_contacts" -> {
                 dialAfterContactPick = false
+                smsAfterContactPickMessage = null
+                whatsappAfterContactPickMessage = null
                 contactPicker.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
                 "Choose a contact. I’ll only receive the details you select."
             }
             "dial_contact" -> {
+                smsAfterContactPickMessage = null
+                whatsappAfterContactPickMessage = null
                 dialAfterContactPick = true
                 contactPicker.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
                 "Choose the contact. I’ll open the dialler with their number; you still place the call."
             }
             "open_file" -> {
+                readSelectedTextFile = false
                 filePicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
@@ -1163,6 +1168,7 @@ private fun JaneChatScreen(
                     "I need the message before I can prepare the text."
                 } else {
                     smsAfterContactPickMessage = message
+                    whatsappAfterContactPickMessage = null
                     dialAfterContactPick = false
                     contactPicker.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
                     "Choose the recipient. I'll prepare the message in your SMS app; you decide whether to send it."
