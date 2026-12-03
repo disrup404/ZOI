@@ -679,6 +679,8 @@ private fun JaneWelcomeScreen(onContinue: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -1793,7 +1795,7 @@ private fun JaneChatScreen(
 
     BackHandler(enabled = voiceScreen) {
         cancelPendingChat()
-        if (listening) onStopListening()
+        if (listening) onCancelListening()
         onStopSpeaking { speaking = it }
         listening = false
         voiceScreen = false
@@ -2005,7 +2007,7 @@ private fun JaneChatScreen(
                 },
                 onClose = {
                     cancelPendingChat()
-                    if (listening) onStopListening()
+                    if (listening) onCancelListening()
                     onStopSpeaking { speaking = it }
                     listening = false
                     voiceScreen = false
