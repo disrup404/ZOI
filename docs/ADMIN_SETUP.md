@@ -36,7 +36,7 @@ After setting the variables, redeploy Jane Core. Keep `FIREBASE_APP_CHECK_REQUIR
 5. Release APKs use Play Integrity. Install the release-signed app through the intended distribution channel and verify that valid App Check tokens reach Jane Core.
 6. Only after the updated client is deployed and verified, set `FIREBASE_APP_ID` to that exact Android Firebase App ID and `FIREBASE_APP_CHECK_REQUIRED=true` on Render, then redeploy the backend.
 
-The backend checks App Check tokens on authenticated chat and speech endpoints when enforcement is enabled. The admin dashboard uses its separate Firebase admin-claim flow. If enforcement is enabled before the new client and Firebase registrations are ready, chat, wake-word, and speech requests will be rejected.
+The backend checks App Check tokens on authenticated chat and speech endpoints when enforcement is enabled. After monitoring confirms legitimate traffic is passing, also enable App Check enforcement for Cloud Firestore because Jane syncs conversations directly from the Android client. The admin dashboard uses its separate Firebase admin-claim flow. If enforcement is enabled before the new client and Firebase registrations are ready, chat, wake-word, and speech requests will be rejected.
 
 ## 4. Grant the first administrator
 
