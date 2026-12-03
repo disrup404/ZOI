@@ -391,7 +391,7 @@ class WakeWordService : Service() {
                     val legacyAction = responseJson.optJSONObject("action")
                     val reply = when {
                         actions != null && actions.length() > 1 ->
-                            "I prepared a multi-step plan. Open Jane to review it before I start."
+                            "That needs a multi-step plan. Open Jane and ask me there so you can review and approve each step."
                         actions != null && actions.length() == 1 ->
                             executeWakeWordAction(actions.optJSONObject(0) ?: JSONObject())
                         legacyAction != null -> executeWakeWordAction(legacyAction)
