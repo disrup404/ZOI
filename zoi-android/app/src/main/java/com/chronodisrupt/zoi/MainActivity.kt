@@ -367,7 +367,14 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        Log.i("JaneVoice", "using_system_tts_fallback")
+        val fallbackChunks = splitSpeechIntoChunks(text)
+        if (fallbackChunks.isEmpty()) {
+            onPlaybackStateChanged(false)
+            return
+        }
+        Log.i("JaneVoice", "using_system_tts_fallback chunks=${fallbackChunks.size}")
+        val utterancePrefix = "jane-system-fallback-$generation"
+        val finalUtteranceId = "$utterancePrefix-${fallbackChunks.lastIndex}"
         fallback.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
                 mainHandler.post {
@@ -376,14 +383,17 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onDone(utteranceId: String?) {
-                mainHandler.post {
-                    if (generation == speechGeneration) onPlaybackStateChanged(false)
+                if (utteranceId == finalUtteranceId) {
+                    mainHandler.post {
+                        if (generation == speechGeneration) onPlaybackStateChanged(false)
+                    }
                 }
             }
 
             override fun onError(utteranceId: String?) {
                 mainHandler.post {
                     if (generation == speechGeneration) {
+                        fallback.stop()
                         onPlaybackStateChanged(false)
                         if (!isFinishing && !isDestroyed) {
                             Toast.makeText(this@MainActivity, "Jane's offline voice could not play.", Toast.LENGTH_LONG).show()
@@ -392,16 +402,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
-        val result = fallback.speak(
-            text,
-            TextToSpeech.QUEUE_FLUSH,
-            Bundle(),
-            "jane-system-fallback-$generation"
-        )
-        if (result == TextToSpeech.ERROR) {
-            onPlaybackStateChanged(false)
-            if (!isFinishing && !isDestroyed) {
-                Toast.makeText(this, "Jane's offline voice could not start.", Toast.LENGTH_LONG).show()
+        fallbackChunks.forEachIndexed { index, chunk ->
+            val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val result = fallback.speak(
+                chunk,
+                queueMode,
+                Bundle(),
+                "$utterancePrefix-$index"
+            )
+            if (result == TextToSpeech.ERROR) {
+                fallback.stop()
+                onPlaybackStateChanged(false)
+                if (!isFinishing && !isDestroyed) {
+                    Toast.makeText(this, "Jane's offline voice could not start.", Toast.LENGTH_LONG).show()
+                }
+                return
             }
         }
     }
