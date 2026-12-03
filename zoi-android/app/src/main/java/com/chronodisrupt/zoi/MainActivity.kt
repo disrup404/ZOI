@@ -2314,10 +2314,10 @@ private fun JaneChatScreen(
                 Text("JANE", color = Color(0xFFF4F6FA), fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                 Spacer(Modifier.weight(1f))
                 Box(
-                    modifier = Modifier.size(34.dp).clip(CircleShape)
+                    modifier = Modifier.size(44.dp).clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF168BFF))))
-                        .clickable { drawerScope.launch { drawerState.open() } }
-                        .semantics { contentDescription = "Open profile and navigation" },
+                        .clickable { showAccount = true }
+                        .semantics { contentDescription = "Open profile" },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(profileInitial.toString(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -2533,19 +2533,47 @@ private fun JaneChatScreen(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("RECENT ACTIVITY", color = Color(0xFF8C9CB1), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                                Text("RECENT CONVERSATIONS", color = Color(0xFF8C9CB1), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.weight(1f))
-                                Text("YOUR CHATS", color = Color(0xFF59B8FF), fontSize = 9.sp, letterSpacing = 0.8.sp)
+                                Text(
+                                    if (chatSessions.isEmpty()) "NO CHATS YET" else "${chatSessions.size} SAVED",
+                                    color = Color(0xFF59B8FF), fontSize = 9.sp, letterSpacing = 0.8.sp
+                                )
                             }
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = Color(0xFF121B27),
-                                shape = RoundedCornerShape(15.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF202F41))
-                            ) {
-                                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    Text("A fresh start", color = Color(0xFFE6EDF7), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                    Text("Your recent conversations will appear here.", color = Color(0xFF8494A8), fontSize = 11.sp)
+                            if (chatSessions.isEmpty()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFF121B27),
+                                    shape = RoundedCornerShape(15.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF202F41))
+                                ) {
+                                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text("Nothing here yet", color = Color(0xFFE6EDF7), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text("Your saved conversations will appear here.", color = Color(0xFF8494A8), fontSize = 11.sp)
+                                    }
+                                }
+                            } else {
+                                chatSessions.take(3).forEach { session ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().clickable { openSavedChat(session) },
+                                        color = Color(0xFF121B27),
+                                        shape = RoundedCornerShape(15.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF202F41))
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(session.title, color = Color(0xFFE6EDF7), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                                Text(
+                                                    session.messages.lastOrNull()?.content.orEmpty().replace("\\s+".toRegex(), " ").take(92),
+                                                    color = Color(0xFF8494A8), fontSize = 11.sp, maxLines = 2, lineHeight = 15.sp
+                                                )
+                                            }
+                                            Text("›", color = Color(0xFF59B8FF), fontSize = 23.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2630,7 +2658,9 @@ private fun JaneChatScreen(
                 BasicTextField(
                     value = input,
                     onValueChange = { input = it },
-                    modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 112.dp).padding(start = 10.dp, top = 7.dp, bottom = 7.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 112.dp)
+                        .padding(start = 10.dp, top = 7.dp, bottom = 7.dp)
+                        .semantics { contentDescription = "Message Jane" },
                     enabled = !busy && !listening,
                     textStyle = androidx.compose.ui.text.TextStyle(
                         color = Color(0xFFF4F7FB),

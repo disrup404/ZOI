@@ -20,12 +20,14 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Install and launch Jane without a crash.
 - [ ] Confirm the welcome screen appears on first launch and does not repeat after completion.
 - [ ] On a compact display and with enlarged system font/display size, confirm the welcome screen scrolls and its continue button remains reachable.
-- [ ] Confirm the profile avatar shows the correct account initial.
+- [ ] Confirm the profile avatar shows the correct account initial and opens the account/profile screen directly.
+- [ ] Confirm the navigation menu button opens the sidebar independently of the profile avatar.
 - [ ] Open and close the side navigation drawer.
 - [ ] Open the profile/account screen from the avatar and drawer.
 - [ ] Press Android system Back from the account screen and confirm it returns to chat without exiting Jane.
 - [ ] Start a new chat and confirm the previous conversation remains in history.
 - [ ] Open an older conversation and confirm its messages restore correctly.
+- [ ] From the empty-chat greeting screen, open each of the three recent conversation cards and confirm the selected history is restored.
 - [ ] Confirm all retained conversations (up to the local history limit) are reachable from the drawer.
 - [ ] Switch between Chat, Write, Code, Research, and Think modes.
 - [ ] Confirm the selected mode is reflected in the next request.
@@ -50,9 +52,11 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Press Android system Back while Voice is open; confirm listening is cancelled, playback stops, and chat is shown.
 - [ ] Press the Voice screen back and close controls while listening; confirm the unfinished utterance is discarded rather than submitted.
 - [ ] On a compact display and with enlarged font/display settings, confirm voice controls stay visible while conversation content can scroll.
-- [ ] Use TalkBack to confirm the voice start/stop microphone and close controls have meaningful spoken labels.
+- [ ] Use TalkBack to confirm the voice status, start/stop microphone, close, switch-to-text, navigation, profile and message-composer controls have meaningful spoken labels.
+- [ ] On the account screen, confirm the password eye control toggles visibility and announces Show password / Hide password.
 - [ ] Tap the microphone while Jane is speaking and confirm playback stops immediately.
-- [ ] Tap the microphone while listening and confirm listening cancels.
+- [ ] Tap the microphone while listening and confirm listening cancels without submitting a partial utterance.
+- [ ] Start voice input again after cancellation and confirm the microphone can be reacquired.
 - [ ] Switch from Voice to text and confirm the pending request is cancelled safely.
 - [ ] Interrupt during TTS network startup and confirm the in-flight audio HTTP call is cancelled, not left waiting for the read timeout.
 - [ ] Switch to another saved chat while a response is streaming; confirm the partial reply disappears and no tokens leak into the newly opened chat.
