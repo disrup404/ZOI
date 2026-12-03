@@ -378,9 +378,14 @@ class WakeWordService : Service() {
             }
 
             override fun onResponse(call: Call, response: Response) {
-                val responseBody = response.body?.string().orEmpty()
+                val responseBody = try {
+                    response.body?.string().orEmpty()
+                } catch (_: IOException) {
+                    ""
+                } finally {
+                    response.close()
+                }
                 if (activeChatCall === call) activeChatCall = null
-                response.close()
                 mainHandler.post {
                     if (!serviceActive) return@post
                     if (!response.isSuccessful) {
