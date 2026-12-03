@@ -12,9 +12,11 @@ Jane is an Android AI assistant backed by a Python FastAPI service.
 
 The backend is configured for Render using `render.yaml`.
 
-Required environment variables:
+Required for normal chat operation:
 - `OPENROUTER_API_KEY`: API key used by Jane Core for chat completions.
-- `FIREBASE_PROJECT_ID`: Firebase project ID (`jane-a599a`).
+- `FIREBASE_PROJECT_ID`: Firebase project ID (`jane-a599a`), defaults to this value in the backend.
+
+Required to enable the administrator dashboard and account-management controls:
 - `FIREBASE_WEB_API_KEY`: Firebase Web app API key used by administrator sign-in.
 - `FIREBASE_SERVICE_ACCOUNT_JSON`: private service-account JSON used by Firebase Admin account-management endpoints.
 
