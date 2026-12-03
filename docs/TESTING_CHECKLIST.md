@@ -131,6 +131,7 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] With App Check enforcement enabled, confirm chat and speech requests include a valid `X-Firebase-AppCheck` token.
 - [ ] Confirm requests with a missing or invalid App Check token are rejected when `FIREBASE_APP_CHECK_REQUIRED=true`.
 - [ ] Confirm App Check enforcement remains disabled until debug tokens are registered and the Play Integrity release app has been verified.
+- [ ] After enabling Firestore App Check enforcement, verify guest profile creation, conversation saves, conversation loads, and account deletion still work.
 - [ ] Confirm streamed TTS audio uses the authenticated OkHttp request and does not place tokens in URLs.
 - [ ] Send more than 20 chat requests for one UID inside one minute; confirm HTTP 429 and a Retry-After header.
 - [ ] Send more than 60 speech requests for one UID inside one minute; confirm HTTP 429.
