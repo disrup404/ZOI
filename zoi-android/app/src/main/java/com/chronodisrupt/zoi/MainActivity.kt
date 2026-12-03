@@ -1019,7 +1019,7 @@ private fun JaneChatScreen(
     var activeChatCall by remember { mutableStateOf<Call?>(null) }
     var chatRequestGeneration by remember { mutableStateOf(0) }
     var streamingMessageIndex by remember { mutableStateOf(-1) }
-    var cancelPendingChatAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var cancelPendingChatAction: (() -> Unit)? = null
     val profileInitial = (authUser.displayName?.firstOrNull() ?: authUser.email?.firstOrNull() ?: if (authUser.isAnonymous) 'G' else '?').uppercaseChar()
     var voiceScreen by remember { mutableStateOf(false) }
     var lastVoiceUser by remember { mutableStateOf("") }
