@@ -451,6 +451,9 @@ private fun JaneAppRoot(
             if (current != null) {
                 authReady = true
                 authError = ""
+            } else {
+                authReady = false
+                authError = "Jane needs to reconnect your account. Try starting a guest session again."
             }
         }
         auth.addAuthStateListener(listener)
