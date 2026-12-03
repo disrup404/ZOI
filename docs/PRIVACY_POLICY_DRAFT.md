@@ -14,7 +14,7 @@ Jane processes information needed to provide its assistant features:
 - Voice input transcribed by the Android speech-recognition service. The recognized text is sent to Jane Core when the user submits it.
 - Text selected by the user for file reading, and screenshots the user explicitly shares with Jane.
 - Recent notification content only when the user enables notification sharing and grants Android notification access.
-- App/device attestation tokens used to verify that chat and speech requests originate from a registered Jane Android installation when App Check enforcement is enabled.
+- The app obtains and sends an app/device attestation token with authenticated chat and speech requests. Jane Core validates that token when App Check enforcement is enabled.
 - Technical request information required to operate the backend, including authenticated account identity and short-lived request timestamps used for rate limiting. When Redis is configured, per-account request timestamps are stored in the configured Redis service and expire with the rate-limit window; otherwise they are held in backend memory. Administrator dashboard requests are counted separately for operational security. These records are not a conversation history or a persistent activity profile.
 
 ## How information is used
