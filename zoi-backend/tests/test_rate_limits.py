@@ -149,6 +149,7 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.headers.get("X-Permitted-Cross-Domain-Policies"), "none")
         csp = response.headers.get("Content-Security-Policy", "")
         self.assertIn("default-src 'self'", csp)
+        self.assertIn("style-src-attr 'none'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
         self.assertIn("https://identitytoolkit.googleapis.com", csp)
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
