@@ -143,6 +143,8 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Administrator sign in", response.text)
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
         self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("Permissions-Policy"), "camera=(), microphone=(), geolocation=()")
+        self.assertEqual(response.headers.get("X-Permitted-Cross-Domain-Policies"), "none")
         csp = response.headers.get("Content-Security-Policy", "")
         self.assertIn("default-src 'self'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
@@ -239,6 +241,7 @@ class ProtectedRouteTests(unittest.TestCase):
         with TestClient(main.app) as client:
             response = client.post("/v1/chat", json={"message": "Hello"})
         self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
 
     def test_streaming_tts_route_rejects_missing_authentication(self):
         with TestClient(main.app) as client:

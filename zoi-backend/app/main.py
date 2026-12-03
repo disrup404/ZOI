@@ -126,6 +126,8 @@ async def apply_security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     # The admin dashboard is self-hosted and uses inline CSS/JS. Its only
     # cross-origin request is Firebase Identity Toolkit password sign-in.
     response.headers.setdefault(
@@ -138,7 +140,7 @@ async def apply_security_headers(request: Request, call_next):
         "font-src 'self' data:; "
         "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
     )
-    if request.url.path == "/admin" or request.url.path.startswith(("/admin/", "/v1/admin/")):
+    if request.url.path.startswith("/v1/") or request.url.path == "/admin" or request.url.path.startswith("/admin/"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
