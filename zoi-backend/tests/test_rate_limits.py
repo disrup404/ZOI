@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import main
+from types import SimpleNamespace
 
 
 class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
@@ -380,3 +381,110 @@ class SharedRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(overview["active_accounts_last_minute"], 4)
         self.assertEqual(fake.args[1], 4)
 
+
+
+class ChatStreamingTests(unittest.IsolatedAsyncioTestCase):
+    class FakeProviderResponse:
+        def __init__(self, lines, is_error=False, status_code=200):
+            self.lines = lines
+            self.is_error = is_error
+            self.status_code = status_code
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return False
+
+        async def aiter_lines(self):
+            for line in self.lines:
+                yield line
+
+    class FakeHttpClient:
+        def __init__(self, lines, is_error=False, status_code=200):
+            self.response = ChatStreamingTests.FakeProviderResponse(
+                lines,
+                is_error=is_error,
+                status_code=status_code,
+            )
+            self.calls = []
+
+        def stream(self, method, url, **kwargs):
+            self.calls.append((method, url, kwargs))
+            return self.response
+
+    async def collect_sse(self, response):
+        chunks = []
+        async for chunk in response.body_iterator:
+            chunks.append(chunk.decode("utf-8") if isinstance(chunk, bytes) else str(chunk))
+        return "".join(chunks)
+
+    def parse_sse(self, raw):
+        events = []
+        current_event = None
+        for line in raw.splitlines():
+            if line.startswith("event:"):
+                current_event = line[6:].strip()
+            elif line.startswith("data:") and current_event:
+                events.append((current_event, json.loads(line[5:].strip())))
+                current_event = None
+        return events
+
+    async def test_streaming_chat_emits_incremental_text_and_final_response(self):
+        fake_http = self.FakeHttpClient([
+            'data: {"model":"test-model","choices":[{"delta":{"content":"Hello "}}]}',
+            'data: {"choices":[{"delta":{"content":"there."}}]}',
+            "data: [DONE]",
+        ])
+        request = SimpleNamespace(
+            app=SimpleNamespace(
+                state=SimpleNamespace(http_client=fake_http)
+            )
+        )
+        payload = main.ChatRequest(message="Hello", stream=True)
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            response = await main.chat(payload, request, "user-stream")
+        events = self.parse_sse(await self.collect_sse(response))
+        deltas = [data["text"] for event, data in events if event == "delta"]
+        final = [data for event, data in events if event == "final"]
+        self.assertEqual(deltas, ["Hello ", "there."])
+        self.assertEqual(final[0]["reply"], "Hello there.")
+        self.assertEqual(final[0]["model"], "test-model")
+        self.assertEqual(fake_http.calls[0][0], "POST")
+        self.assertTrue(fake_http.calls[0][2]["json"]["stream"])
+
+    async def test_streaming_chat_preserves_and_validates_device_tool_calls(self):
+        fake_http = self.FakeHttpClient([
+            'data: {"model":"test-model","choices":[{"delta":{"content":"Opening the alarm screen. "}}]}',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"set_alarm","arguments":"{\\"hour\\":7,"}}]}}]}',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"minute\\":30}"}}]}}]}',
+            "data: [DONE]",
+        ])
+        request = SimpleNamespace(
+            app=SimpleNamespace(
+                state=SimpleNamespace(http_client=fake_http)
+            )
+        )
+        payload = main.ChatRequest(message="Set an alarm for 7:30", stream=True)
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            response = await main.chat(payload, request, "user-stream")
+        events = self.parse_sse(await self.collect_sse(response))
+        final = [data for event, data in events if event == "final"][0]
+        self.assertEqual(final["actions"][0]["name"], "set_alarm")
+        self.assertEqual(final["actions"][0]["arguments"]["hour"], 7)
+        self.assertEqual(final["actions"][0]["arguments"]["minute"], 30)
+        self.assertEqual(final["action"], final["actions"][0])
+
+    async def test_streaming_chat_reports_provider_errors_as_sse_events(self):
+        fake_http = self.FakeHttpClient([], is_error=True, status_code=502)
+        request = SimpleNamespace(
+            app=SimpleNamespace(
+                state=SimpleNamespace(http_client=fake_http)
+            )
+        )
+        payload = main.ChatRequest(message="Hello", stream=True)
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
+            response = await main.chat(payload, request, "user-stream")
+        events = self.parse_sse(await self.collect_sse(response))
+        self.assertEqual(events[0][0], "error")
+        self.assertIn("502", events[0][1]["detail"])
