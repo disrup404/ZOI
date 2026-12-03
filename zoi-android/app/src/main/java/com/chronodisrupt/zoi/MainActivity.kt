@@ -19,6 +19,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
@@ -282,6 +283,13 @@ class MainActivity : ComponentActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private var streamPlayer: ExoPlayer? = null
     @Volatile private var bufferedSpeechCall: Call? = null
+    @Volatile private var speechPrefetchCall: Call? = null
+    @Volatile private var speechPrefetchRequestId: Int = -1
+    @Volatile private var speechPrefetchText: String? = null
+    @Volatile private var speechPrefetchFile: File? = null
+    @Volatile private var speechPrefetchReady: Boolean = false
+    private var prefetchedPlaybackText: String? = null
+    private var prefetchedPlaybackFile: File? = null
     private var pendingSpeechChunks: MutableList<String> = mutableListOf()
     @Volatile private var speechGeneration = 0
     private var fallbackTextToSpeech: TextToSpeech? = null
@@ -316,10 +324,97 @@ class MainActivity : ComponentActivity() {
         fallbackTextToSpeech?.stop()
         bufferedSpeechCall?.cancel()
         bufferedSpeechCall = null
-        pendingSpeechChunks = splitSpeechIntoChunks(cleanText).toMutableList()
-        onPlaybackStateChanged(false)
         releaseCurrentPlayer()
+        prefetchedPlaybackFile?.delete()
+        prefetchedPlaybackFile = null
+        prefetchedPlaybackText = null
+
+        val cachedText = speechPrefetchText
+        val cachedFile = speechPrefetchFile
+        val canUsePrefetch = speechPrefetchReady &&
+            !cachedText.isNullOrBlank() &&
+            cachedFile?.isFile == true &&
+            cleanText.startsWith(cachedText)
+        if (canUsePrefetch) {
+            speechPrefetchCall?.cancel()
+            speechPrefetchCall = null
+            speechPrefetchRequestId = -1
+            speechPrefetchText = null
+            speechPrefetchFile = null
+            speechPrefetchReady = false
+            prefetchedPlaybackText = cachedText
+            prefetchedPlaybackFile = cachedFile
+            val remainder = cleanText.removePrefix(cachedText!!).trimStart()
+            pendingSpeechChunks = (listOf(cachedText) + splitSpeechIntoChunks(remainder)).toMutableList()
+            Log.i("JaneVoice", "using_prefetched_first_sentence chars=${cachedText.length}")
+        } else {
+            cancelSpeechPrefetch()
+            pendingSpeechChunks = splitSpeechIntoChunks(cleanText).toMutableList()
+        }
+        onPlaybackStateChanged(false)
         playNextSpeechChunk(generation, onPlaybackStateChanged)
+    }
+
+    private fun prefetchSpeechChunk(text: String, requestId: Int) {
+        val cleanText = text.trim()
+        if (cleanText.length !in 18..900) return
+        cancelSpeechPrefetch()
+        val outputFile = File(cacheDir, "jane-tts-prefetch-$requestId-${UUID.randomUUID()}.mp3")
+        val requestBody = JSONObject().put("text", cleanText).toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url("$API_BASE_URL/v1/tts/stream")
+            .post(requestBody)
+            .build()
+        val call = httpClient.newCall(request)
+        speechPrefetchRequestId = requestId
+        speechPrefetchText = cleanText
+        speechPrefetchFile = outputFile
+        speechPrefetchReady = false
+        speechPrefetchCall = call
+        Thread({
+            var completed = false
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IOException("TTS prefetch failed with HTTP ${response.code}")
+                    }
+                    val audioBody = response.body ?: throw IOException("TTS prefetch returned no audio.")
+                    audioBody.byteStream().use { input ->
+                        outputFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    completed = outputFile.length() > 0
+                }
+            } catch (error: Exception) {
+                Log.w("JaneVoice", "first_sentence_tts_prefetch_failed", error)
+            }
+            if (completed && speechPrefetchRequestId == requestId &&
+                speechPrefetchCall === call && !isFinishing && !isDestroyed
+            ) {
+                speechPrefetchCall = null
+                speechPrefetchReady = true
+                Log.i("JaneVoice", "first_sentence_tts_prefetched chars=${cleanText.length}")
+            } else {
+                outputFile.delete()
+                if (speechPrefetchRequestId == requestId) {
+                    speechPrefetchCall = null
+                    speechPrefetchRequestId = -1
+                    speechPrefetchText = null
+                    speechPrefetchFile = null
+                    speechPrefetchReady = false
+                }
+            }
+        }, "jane-tts-prefetch").start()
+    }
+
+    private fun cancelSpeechPrefetch() {
+        speechPrefetchRequestId = -1
+        speechPrefetchCall?.cancel()
+        speechPrefetchCall = null
+        speechPrefetchFile?.delete()
+        speechPrefetchFile = null
+        speechPrefetchText = null
+        speechPrefetchReady = false
     }
 
     private fun initializeSystemTtsFallback() {
