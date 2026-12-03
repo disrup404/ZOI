@@ -35,6 +35,8 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.Lifecycle
@@ -282,9 +284,12 @@ class MainActivity : ComponentActivity() {
     @Volatile private var bufferedSpeechCall: Call? = null
     private var pendingSpeechChunks: MutableList<String> = mutableListOf()
     @Volatile private var speechGeneration = 0
+    private var fallbackTextToSpeech: TextToSpeech? = null
+    @Volatile private var fallbackTtsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initializeSystemTtsFallback()
         // Wake the Render backend while the user is opening Jane, rather than
         // making the first chat message pay the cold-start cost.
         warmBackend()
@@ -308,12 +313,92 @@ class MainActivity : ComponentActivity() {
         val cleanText = text.trim().take(5000)
         if (cleanText.isEmpty()) return
         val generation = ++speechGeneration
+        fallbackTextToSpeech?.stop()
         bufferedSpeechCall?.cancel()
         bufferedSpeechCall = null
         pendingSpeechChunks = splitSpeechIntoChunks(cleanText).toMutableList()
         onPlaybackStateChanged(false)
         releaseCurrentPlayer()
         playNextSpeechChunk(generation, onPlaybackStateChanged)
+    }
+
+    private fun initializeSystemTtsFallback() {
+        val fallback = TextToSpeech(this) { status ->
+            mainHandler.post {
+                val readyTts = fallbackTextToSpeech
+                if (status == TextToSpeech.SUCCESS && readyTts != null) {
+                    fallbackTtsReady = readyTts.setLanguage(Locale.getDefault()) != TextToSpeech.LANG_MISSING_DATA &&
+                        readyTts.setLanguage(Locale.getDefault()) != TextToSpeech.LANG_NOT_SUPPORTED
+                    readyTts.setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                } else {
+                    fallbackTtsReady = false
+                    Log.w("JaneVoice", "system_tts_fallback_unavailable")
+                }
+            }
+        }
+        fallbackTextToSpeech = fallback
+    }
+
+    private fun speakWithSystemFallback(
+        text: String,
+        generation: Int,
+        onPlaybackStateChanged: (Boolean) -> Unit
+    ) {
+        if (text.isBlank() || generation != speechGeneration || isFinishing || isDestroyed) {
+            onPlaybackStateChanged(false)
+            return
+        }
+        val fallback = fallbackTextToSpeech
+        if (!fallbackTtsReady || fallback == null) {
+            onPlaybackStateChanged(false)
+            if (!isFinishing && !isDestroyed) {
+                Toast.makeText(
+                    this,
+                    "Jane's online voice failed and this phone has no ready offline voice. Check your connection.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+        Log.i("JaneVoice", "using_system_tts_fallback")
+        fallback.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post {
+                    if (generation == speechGeneration) onPlaybackStateChanged(true)
+                }
+            }
+
+            override fun onDone(utteranceId: String?) {
+                mainHandler.post {
+                    if (generation == speechGeneration) onPlaybackStateChanged(false)
+                }
+            }
+
+            override fun onError(utteranceId: String?) {
+                mainHandler.post {
+                    if (generation == speechGeneration) {
+                        onPlaybackStateChanged(false)
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(this@MainActivity, "Jane's offline voice could not play.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        })
+        val result = fallback.speak(
+            text,
+            TextToSpeech.QUEUE_FLUSH,
+            Bundle(),
+            "jane-system-fallback-$generation"
+        )
+        if (result == TextToSpeech.ERROR) {
+            onPlaybackStateChanged(false)
+        }
     }
 
     private fun splitSpeechIntoChunks(text: String, maxChars: Int = 2600): List<String> {
@@ -404,19 +489,13 @@ class MainActivity : ComponentActivity() {
 
                     override fun onPlayerError(error: PlaybackException) {
                         Log.w("JaneVoice", "edge_tts_exoplayer_failed", error)
-                        if (generation == speechGeneration) {
-                            pendingSpeechChunks.clear()
-                            onPlaybackStateChanged(false)
-                            if (!isFinishing && !isDestroyed) {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Jane couldn't play the streamed voice. Check your connection and try again.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
+                        val fallbackText = (listOf(chunk) + pendingSpeechChunks).joinToString(" ").trim()
+                        pendingSpeechChunks.clear()
                         player.release()
                         if (streamPlayer === player) streamPlayer = null
+                        if (generation == speechGeneration) {
+                            speakWithSystemFallback(fallbackText, generation, onPlaybackStateChanged)
+                        }
                     }
                 })
                 player.setMediaItem(
@@ -429,14 +508,12 @@ class MainActivity : ComponentActivity() {
                 player.playWhenReady = true
             } catch (e: Exception) {
                 Log.w("JaneVoice", "edge_tts_stream_setup_failed", e)
+                val fallbackText = (listOf(chunk) + pendingSpeechChunks).joinToString(" ").trim()
                 pendingSpeechChunks.clear()
                 releaseCurrentPlayer()
-                if (generation == speechGeneration) onPlaybackStateChanged(false)
-                Toast.makeText(
-                    this@MainActivity,
-                    "Jane's streamed audio couldn't start: ${e.localizedMessage ?: "unknown error"}",
-                    Toast.LENGTH_LONG
-                ).show()
+                if (generation == speechGeneration) {
+                    speakWithSystemFallback(fallbackText, generation, onPlaybackStateChanged)
+                }
             }
         }
     }
@@ -466,6 +543,7 @@ class MainActivity : ComponentActivity() {
 
     private fun stopSpeaking(onPlaybackStateChanged: (Boolean) -> Unit) {
         speechGeneration++
+        fallbackTextToSpeech?.stop()
         pendingSpeechChunks.clear()
         bufferedSpeechCall?.cancel()
         bufferedSpeechCall = null
@@ -549,6 +627,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         cancelListening()
         stopSpeaking { }
+        fallbackTextToSpeech?.stop()
+        fallbackTextToSpeech?.shutdown()
+        fallbackTextToSpeech = null
+        fallbackTtsReady = false
         super.onDestroy()
     }
 }
