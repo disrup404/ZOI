@@ -2,7 +2,6 @@ package com.chronodisrupt.zoi
 
 import android.app.Notification
 import android.app.ActivityManager
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.ContactsContract
