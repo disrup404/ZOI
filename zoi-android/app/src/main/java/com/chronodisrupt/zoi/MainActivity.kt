@@ -1650,7 +1650,17 @@ private fun JaneChatScreen(
                             persistCurrentChat()
                             if (voiceScreen) {
                                 lastVoiceReply = reply
-                                onSpeak(reply) { speaking = it }
+                                var firstAudioLogged = false
+                                onSpeak(reply) { isSpeaking ->
+                                    speaking = isSpeaking
+                                    if (isSpeaking && !firstAudioLogged) {
+                                        firstAudioLogged = true
+                                        Log.i(
+                                            "JaneVoice",
+                                            "first_audio_after_chat_ms=${SystemClock.elapsedRealtime() - requestStartedAt}"
+                                        )
+                                    }
+                                }
                             }
                             if (screenImageForRequest != null && pendingScreenImage == screenImageForRequest) {
                                 pendingScreenImage = null
