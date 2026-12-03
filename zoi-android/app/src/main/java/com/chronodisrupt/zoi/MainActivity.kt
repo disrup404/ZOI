@@ -2555,7 +2555,9 @@ private fun JaneChatScreen(
                             } else {
                                 chatSessions.take(3).forEach { session ->
                                     Surface(
-                                        modifier = Modifier.fillMaxWidth().clickable { openSavedChat(session) },
+                                        modifier = Modifier.fillMaxWidth().clickable { openSavedChat(session) }.semantics {
+                                            contentDescription = "Open conversation: ${session.title}"
+                                        },
                                         color = Color(0xFF121B27),
                                         shape = RoundedCornerShape(15.dp),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF202F41))
@@ -2808,6 +2810,7 @@ private fun JaneVoiceScreen(
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.size((180f * pulse).dp).clip(CircleShape)
+                    .semantics { contentDescription = "Jane voice activity indicator: $stateLabel" }
                     .background(Brush.sweepGradient(listOf(
                         Color(0xFFFC3D72), Color(0xFFFF8B42), Color(0xFFB43EFF),
                         Color(0xFF3D7BFF), Color(0xFF16D6D0), Color(0xFFFC3D72)
