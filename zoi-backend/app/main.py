@@ -273,6 +273,54 @@ DEVICE_TOOLS = [
 ]
 
 
+_rate_limit_lock = asyncio.Lock()
+_rate_limit_events: dict[str, dict[str, list[float]]] = {}
+RATE_LIMITS = {
+    "chat": (20, 60.0),
+    "tts": (60, 60.0),
+}
+
+
+async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
+    limit, window_seconds = RATE_LIMITS[bucket]
+    now = time.monotonic()
+    async with _rate_limit_lock:
+        user_events = _rate_limit_events.setdefault(uid, {})
+        events = user_events.setdefault(bucket, [])
+        events[:] = [stamp for stamp in events if now - stamp < window_seconds]
+        if len(events) >= limit:
+            retry_after = max(1, int(window_seconds - (now - events[0])))
+            raise HTTPException(
+                status_code=429,
+                detail="Jane is receiving requests too quickly. Wait a moment and try again.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        events.append(now)
+
+        # Keep the in-memory limiter bounded when many accounts use the service.
+        if len(_rate_limit_events) > 10000:
+            stale_uids = [
+                user_id for user_id, buckets in _rate_limit_events.items()
+                if not any(stamp > now - 120 for stamps in buckets.values() for stamp in stamps)
+            ]
+            for stale_uid in stale_uids[:2000]:
+                _rate_limit_events.pop(stale_uid, None)
+
+
+async def require_chat_rate_limit(
+    uid: str = Depends(require_firebase_user),
+) -> str:
+    await enforce_user_rate_limit(uid, "chat")
+    return uid
+
+
+async def require_tts_rate_limit(
+    uid: str = Depends(require_firebase_user),
+) -> str:
+    await enforce_user_rate_limit(uid, "tts")
+    return uid
+
+
 async def require_firebase_user(
     authorization: str | None = Header(default=None),
 ) -> str:
@@ -322,7 +370,7 @@ async def health(request: Request):
 @app.get("/v1/tts/stream")
 async def text_to_speech_stream(
     text: str,
-    _authenticated_uid: str = Depends(require_firebase_user),
+    _authenticated_uid: str = Depends(require_tts_rate_limit),
 ):
     """Stream Microsoft's Edge TTS audio chunks as soon as they are generated.
 
@@ -379,7 +427,7 @@ async def text_to_speech_stream(
 @app.post("/v1/tts")
 async def text_to_speech(
     payload: TTSRequest,
-    _authenticated_uid: str = Depends(require_firebase_user),
+    _authenticated_uid: str = Depends(require_tts_rate_limit),
 ):
     """Generate speech with Microsoft's online Edge Read Aloud voices.
 
@@ -441,7 +489,7 @@ async def text_to_speech(
 async def chat(
     payload: ChatRequest,
     request: Request,
-    _authenticated_uid: str = Depends(require_firebase_user),
+    _authenticated_uid: str = Depends(require_chat_rate_limit),
 ):
     request_started = time.perf_counter()
     api_key = os.getenv("OPENROUTER_API_KEY")
