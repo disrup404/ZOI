@@ -1,6 +1,7 @@
 package com.chronodisrupt.zoi
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.google.firebase.appcheck.AppCheckProviderFactory
 import com.google.firebase.appcheck.FirebaseAppCheck
@@ -10,7 +11,8 @@ class JaneApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         try {
-            val providerFactory = if (BuildConfig.DEBUG) {
+            val isDebugBuild = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            val providerFactory = if (isDebugBuild) {
                 Class.forName("com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory")
                     .getMethod("getInstance")
                     .invoke(null) as AppCheckProviderFactory
