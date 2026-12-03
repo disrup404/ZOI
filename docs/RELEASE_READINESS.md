@@ -21,7 +21,7 @@ This document tracks release preparation, separate from the functional test chec
 - [ ] Never commit the keystore or passwords. CI builds an unsigned release APK when signing secrets are absent, and a signed APK when all four are configured.
 - [ ] Verify the current Google Play target API requirement at submission time.
 - [ ] Set the final package name, version code, and version name.
-- [ ] Build and install a signed release APK/AAB, not only the debug artifact.
+- [ ] Build and install a signed release APK, and validate the signed Android App Bundle (AAB) intended for Play Console, not only the debug artifact.
 - [ ] Verify the release build on multiple Android versions and at least one low-memory device.
 - [ ] Confirm wake-word and overlay foreground-service declarations comply with current Android and Play policies.
 - [ ] Review every permission and provide clear in-app explanations for microphone, overlay, notification access, screen capture, and file access.
