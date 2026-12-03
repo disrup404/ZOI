@@ -12,7 +12,9 @@ venv/
 .secrets/
 secrets/
 *service-account*.json
-firebase-adminsdk*.json
+*service_account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
 *.pem
 *.p12
 *.pfx
