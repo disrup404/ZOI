@@ -14,7 +14,7 @@ Jane processes information needed to provide its assistant features:
 - Voice input transcribed by the Android speech-recognition service. The recognized text is sent to Jane Core when the user submits it.
 - Text selected by the user for file reading, and screenshots the user explicitly shares with Jane.
 - Recent notification content only when the user enables notification sharing and grants Android notification access.
-- Technical request information required to operate the backend, including authenticated account identity and temporary in-memory request counters used for rate limiting.
+- Technical request information required to operate the backend, including authenticated account identity and temporary in-memory request counters used for rate limiting. Administrator dashboard access is also counted for operational security; the counters are not a persistent user activity history.
 
 ## How information is used
 
