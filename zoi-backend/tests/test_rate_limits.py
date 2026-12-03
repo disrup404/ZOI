@@ -1,4 +1,5 @@
 import unittest
+import time
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -85,6 +86,13 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
         self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+
+    async def test_admin_requests_do_not_count_as_active_chat_accounts(self):
+        main._rate_limit_events.clear()
+        main._rate_limit_events["admin-user"] = {"admin": [time.monotonic()]}
+        overview = await main.admin_overview("admin-user")
+        self.assertEqual(overview["admin_requests_last_minute"], 1)
+        self.assertEqual(overview["active_accounts_last_minute"], 0)
 
     async def test_chat_and_tts_use_separate_buckets(self):
         for _ in range(20):

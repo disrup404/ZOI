@@ -511,17 +511,19 @@ async def admin_config():
 async def admin_overview(admin_uid: str = Depends(require_admin_user)):
     started_at = getattr(app.state, "started_at", None)
     now = time.monotonic()
-    active_users = recent_chat = recent_tts = 0
+    active_users = recent_chat = recent_tts = recent_admin = 0
     for buckets in _rate_limit_events.values():
         active = False
         for bucket, stamps in buckets.items():
             recent = [stamp for stamp in stamps if now - stamp < 60.0]
-            if recent:
+            if bucket == "chat" and recent:
                 active = True
-                if bucket == "chat":
-                    recent_chat += len(recent)
-                elif bucket == "tts":
-                    recent_tts += len(recent)
+                recent_chat += len(recent)
+            elif bucket == "tts" and recent:
+                active = True
+                recent_tts += len(recent)
+            elif bucket == "admin" and recent:
+                recent_admin += len(recent)
         if active:
             active_users += 1
     return {
@@ -529,6 +531,7 @@ async def admin_overview(admin_uid: str = Depends(require_admin_user)):
         "active_accounts_last_minute": active_users,
         "chat_requests_last_minute": recent_chat,
         "tts_requests_last_minute": recent_tts,
+        "admin_requests_last_minute": recent_admin,
         "chat_requests_since_restart": _rate_limit_metrics["chat_requests"],
         "tts_requests_since_restart": _rate_limit_metrics["tts_requests"],
         "admin_requests_since_restart": _rate_limit_metrics["admin_requests"],
