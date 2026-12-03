@@ -447,7 +447,7 @@ class WakeWordService : Service() {
 
     private fun launchWakeWordActivity(intent: Intent, successMessage: String): String {
         if (!canLaunchActivityFromBackground()) {
-            return "Android is preventing Jane from opening another app in the background. Open Jane or enable its floating overlay, then try again."
+            return "Android is preventing Jane from opening another app in the background. Tap the Jane notification to open Voice mode, or enable its floating overlay, then try again."
         }
         return try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
