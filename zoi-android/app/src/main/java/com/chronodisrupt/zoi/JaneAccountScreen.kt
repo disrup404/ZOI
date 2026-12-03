@@ -59,6 +59,8 @@ fun JaneAccountScreen(
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
     var feedbackIsError by remember { mutableStateOf(false) }
+    var verificationRefresh by remember { mutableStateOf(0) }
+    verificationRefresh
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
         Column(
@@ -82,7 +84,52 @@ fun JaneAccountScreen(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(user.displayName?.takeIf { it.isNotBlank() } ?: "Jane user", color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text(user.email ?: "Email unavailable", color = Color(0xFF9BAABD), fontSize = 13.sp)
-                        Text("Registered account", color = Color(0xFF75C9FF), fontSize = 11.sp)
+                        Text(
+                            if (user.isEmailVerified) "Email verified" else "Email not verified",
+                            color = if (user.isEmailVerified) Color(0xFF79D6A3) else Color(0xFFFFC080),
+                            fontSize = 11.sp
+                        )
+                        if (!user.isEmailVerified) {
+                            Text(
+                                "Verify your email so you can confirm ownership of this account.",
+                                color = Color(0xFF9BAABD),
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp
+                            )
+                            TextButton(
+                                onClick = {
+                                    busy = true
+                                    JaneFirebase.sendEmailVerification { error ->
+                                        busy = false
+                                        feedback = if (error == null) {
+                                            "Verification email sent. Check your inbox and spam folder."
+                                        } else {
+                                            error.localizedMessage ?: "Couldn't send the verification email."
+                                        }
+                                        feedbackIsError = error != null
+                                    }
+                                },
+                                enabled = !busy
+                            ) { Text("RESEND VERIFICATION EMAIL", color = Color(0xFF75C9FF)) }
+                            TextButton(
+                                onClick = {
+                                    busy = true
+                                    user.reload().addOnCompleteListener { task ->
+                                        busy = false
+                                        verificationRefresh += 1
+                                        feedback = if (task.isSuccessful && user.isEmailVerified) {
+                                            "Email verified."
+                                        } else if (task.isSuccessful) {
+                                            "Firebase still reports this email as unverified. Open the link in your email, then check again."
+                                        } else {
+                                            task.exception?.localizedMessage ?: "Couldn't refresh account status."
+                                        }
+                                        feedbackIsError = !task.isSuccessful
+                                    }
+                                },
+                                enabled = !busy
+                            ) { Text("I'VE VERIFIED, CHECK AGAIN", color = Color(0xFF9BAABD)) }
+                        }
                     }
                 }
                 Button(
