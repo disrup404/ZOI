@@ -622,6 +622,7 @@ private fun JaneAppRoot(
             }
         }
     } else if (introCompleted) {
+        androidx.compose.runtime.key(authUser!!.uid) {
         JaneChatScreen(
             startVoiceInput = startVoiceInput,
             onSpeak = onSpeak,
@@ -645,7 +646,8 @@ private fun JaneAppRoot(
                 }
             }
         )
-    } else {
+
+        }    } else {
         JaneWelcomeScreen(
             onContinue = {
                 preferences.edit().putBoolean("intro_completed", true).apply()
