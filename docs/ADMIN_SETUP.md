@@ -16,6 +16,7 @@ The Web API key is public Firebase client configuration. It is not an administra
 Set these environment variables on the Jane Core service:
 
 - `FIREBASE_PROJECT_ID=jane-a599a`
+- `FIREBASE_APP_ID=<Android Firebase App ID from Project settings -> General -> Your apps>` (required when App Check enforcement is enabled)
 - `FIREBASE_WEB_API_KEY=<the Web app API key>`
 - `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`\n- `FIREBASE_APP_ID=<the Android app ID from Firebase Project Settings>` (required when App Check enforcement is enabled)\n- `FIREBASE_APP_CHECK_REQUIRED=true` (enable only after Play Integrity is configured and valid App Check tokens are confirmed; leave `false` during initial setup)
 - `REDIS_URL=<private Redis connection URL>` (required for shared rate limiting across multiple backend instances)
@@ -28,12 +29,12 @@ After setting the variables, redeploy Jane Core. Keep `FIREBASE_APP_CHECK_REQUIR
 
 ## 3. Configure App Check for the Android client
 
-1. In Firebase Console, open Security -> App Check and register the Android app package `com.chronodisrupt.zoi` with the Play Integrity provider.
+1. In Firebase Console, open Security -> App Check and register the Android app package `com.chronodisrupt.zoi` with the Play Integrity provider. Copy its Firebase App ID from Project settings -> General -> Your apps.
 2. Link the Google Play Console app to the same Google Cloud project and enable the Play Integrity API.
 3. Register the SHA-256 fingerprint for the release signing certificate. Register the debug signing fingerprint separately if you test release-like builds outside Play.
 4. Debug APKs use Firebase's debug App Check provider. Install a debug build, copy the debug token from Logcat, and register it under the app's App Check debug tokens. Treat that token as a secret and never ship it.
 5. Release APKs use Play Integrity. Install the release-signed app through the intended distribution channel and verify that valid App Check tokens reach Jane Core.
-6. Only after the updated client is deployed and verified, set `FIREBASE_APP_CHECK_REQUIRED=true` on Render and redeploy the backend.
+6. Only after the updated client is deployed and verified, set `FIREBASE_APP_ID` to that exact Android Firebase App ID and `FIREBASE_APP_CHECK_REQUIRED=true` on Render, then redeploy the backend.
 
 The backend checks App Check tokens on authenticated chat and speech endpoints when enforcement is enabled. The admin dashboard uses its separate Firebase admin-claim flow. If enforcement is enabled before the new client and Firebase registrations are ready, chat, wake-word, and speech requests will be rejected.
 
