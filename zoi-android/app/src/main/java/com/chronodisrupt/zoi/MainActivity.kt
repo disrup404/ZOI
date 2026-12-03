@@ -327,8 +327,9 @@ class MainActivity : ComponentActivity() {
             mainHandler.post {
                 val readyTts = fallbackTextToSpeech
                 if (status == TextToSpeech.SUCCESS && readyTts != null) {
-                    fallbackTtsReady = readyTts.setLanguage(Locale.getDefault()) != TextToSpeech.LANG_MISSING_DATA &&
-                        readyTts.setLanguage(Locale.getDefault()) != TextToSpeech.LANG_NOT_SUPPORTED
+                    val languageResult = readyTts.setLanguage(Locale.getDefault())
+                    fallbackTtsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                        languageResult != TextToSpeech.LANG_NOT_SUPPORTED
                     readyTts.setAudioAttributes(
                         android.media.AudioAttributes.Builder()
                             .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
@@ -349,7 +350,8 @@ class MainActivity : ComponentActivity() {
         generation: Int,
         onPlaybackStateChanged: (Boolean) -> Unit
     ) {
-        if (text.isBlank() || generation != speechGeneration || isFinishing || isDestroyed) {
+        if (generation != speechGeneration || isFinishing || isDestroyed) return
+        if (text.isBlank()) {
             onPlaybackStateChanged(false)
             return
         }
@@ -398,6 +400,9 @@ class MainActivity : ComponentActivity() {
         )
         if (result == TextToSpeech.ERROR) {
             onPlaybackStateChanged(false)
+            if (!isFinishing && !isDestroyed) {
+                Toast.makeText(this, "Jane's offline voice could not start.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
