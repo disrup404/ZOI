@@ -813,9 +813,16 @@ private fun JaneChatScreen(
             overlayActive = true
         }
     }
-    val chatSessions = remember {
+    val chatSessions = remember(authUser.uid) {
         mutableStateListOf<ChatSession>().apply {
-            val stored = preferences.getString("chat_sessions", "[]") ?: "[]"
+            val storedOwner = preferences.getString("chat_owner_uid", null)
+            // Keep unowned legacy history only for the first anonymous guest.
+            // A different registered or guest UID starts with an empty visible cache.
+            val mayRestoreStoredHistory = storedOwner == authUser.uid ||
+                (storedOwner == null && authUser.isAnonymous)
+            val stored = if (mayRestoreStoredHistory) {
+                preferences.getString("chat_sessions", "[]") ?: "[]"
+            } else "[]"
             try {
                 val array = JSONArray(stored)
                 for (i in 0 until array.length()) {
@@ -845,13 +852,13 @@ private fun JaneChatScreen(
             }
         }
     }
-    var activeChatId by remember { mutableStateOf(chatSessions.firstOrNull()?.id ?: UUID.randomUUID().toString()) }
-    val messages = remember {
+    var activeChatId by remember(authUser.uid) { mutableStateOf(chatSessions.firstOrNull()?.id ?: UUID.randomUUID().toString()) }
+    val messages = remember(authUser.uid) {
         mutableStateListOf<ChatMessage>().apply {
             chatSessions.firstOrNull()?.messages?.let { addAll(it) }
         }
     }
-    var showHome by remember { mutableStateOf(messages.isEmpty()) }
+    var showHome by remember(authUser.uid) { mutableStateOf(messages.isEmpty()) }
     var showAccount by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
