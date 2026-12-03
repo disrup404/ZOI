@@ -991,6 +991,7 @@ private fun JaneChatScreen(
     }
 
     LaunchedEffect(authUser.uid) {
+        val accountUid = authUser.uid
         val previousOwner = preferences.getString("chat_owner_uid", null)
         if (previousOwner == null && authUser.isAnonymous) {
             preferences.edit()
@@ -1057,7 +1058,10 @@ private fun JaneChatScreen(
                 .apply()
         }
 
-        JaneFirebase.loadConversations(authUser.uid) { cloudConversations, error ->
+        JaneFirebase.loadConversations(accountUid) { cloudConversations, error ->
+            // Firestore callbacks can finish after a fast account switch. Never merge
+            // another account's late response into the currently visible chat list.
+            if (auth.currentUser?.uid != accountUid) return@loadConversations
             if (error != null) {
                 Log.w("JaneFirebase", "conversation_load_failed", error)
             } else {
