@@ -36,6 +36,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1790,6 +1791,15 @@ private fun JaneChatScreen(
         }
     }
 
+    BackHandler(enabled = voiceScreen) {
+        cancelPendingChat()
+        if (listening) onStopListening()
+        onStopSpeaking { speaking = it }
+        listening = false
+        voiceScreen = false
+        status = "SYSTEM ONLINE"
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -2439,14 +2449,15 @@ private fun JaneVoiceScreen(
     onClose: () -> Unit,
     onMicClick: () -> Unit
 ) {
-    val transition = rememberInfiniteTransition()
+    val transition = rememberInfiniteTransition(label = "jane-voice-orb")
     val pulse by transition.animateFloat(
         initialValue = 0.94f,
         targetValue = if (speaking || listening) 1.07f else 1.02f,
         animationSpec = infiniteRepeatable(
             animation = tween(if (speaking) 650 else if (listening) 850 else 1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
-        )
+        ),
+        label = "jane-voice-pulse"
     )
     val stateLabel = when {
         thinking -> "THINKING"
@@ -2455,105 +2466,103 @@ private fun JaneVoiceScreen(
         else -> "TAP THE MICROPHONE"
     }
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 26.dp, vertical = 20.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) {
-                Text("‹", color = Color(0xFFB8C7DA), fontSize = 30.sp)
-            }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onClose) { Text("‹", color = Color(0xFFB8C7DA), fontSize = 30.sp) }
             Spacer(Modifier.weight(1f))
             Text("JANE VOICE", color = Color(0xFF8D9DB4), fontSize = 10.sp, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClose) {
-                Text("×", color = Color(0xFFB8C7DA), fontSize = 25.sp)
-            }
+            TextButton(onClick = onClose) { Text("×", color = Color(0xFFB8C7DA), fontSize = 25.sp) }
         }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (thinking) "One moment" else if (listening) "I'm listening" else if (speaking) "Let me tell you" else "Ready when you are",
-            color = Color(0xFFF3F6FC),
-            fontSize = 23.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            if (thinking) "Putting your request together…" else if (speaking) "Tap the microphone to interrupt me." else "Speak naturally. You don't need special commands.",
-            color = Color(0xFF8F9EB2),
-            fontSize = 12.sp
-        )
-        Spacer(Modifier.height(38.dp))
-        Box(
-            modifier = Modifier.size((210f * pulse).dp).clip(CircleShape)
-                .background(
-                    Brush.sweepGradient(
-                        listOf(
-                            Color(0xFFFC3D72), Color(0xFFFF8B42), Color(0xFFB43EFF),
-                            Color(0xFF3D7BFF), Color(0xFF16D6D0), Color(0xFFFC3D72)
-                        )
-                    )
-                )
-                .shadow(28.dp, CircleShape),
-            contentAlignment = Alignment.Center
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier.size(138.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color(0xFF15213B), Color(0xFF111629), Color(0xFF080D18))))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                when {
+                    thinking -> "One moment"
+                    listening -> "I'm listening"
+                    speaking -> "Let me tell you"
+                    else -> "Ready when you are"
+                },
+                color = Color(0xFFF3F6FC), fontSize = 23.sp, fontWeight = FontWeight.SemiBold
             )
-        }
-        Spacer(Modifier.height(28.dp))
-        if (errorMessage.isNotBlank()) {
-            Text(errorMessage, color = Color(0xFFFF9292), fontSize = 11.sp, lineHeight = 16.sp)
-        }
-        if (lastUser.isNotBlank() || lastReply.isNotBlank()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when {
+                    thinking -> "Putting your request together…"
+                    listening -> "Speak naturally. I'll respond when you finish."
+                    speaking -> "Tap the microphone to interrupt me."
+                    else -> "Speak naturally. You don't need special commands."
+                },
+                color = Color(0xFF8F9EB2), fontSize = 12.sp
+            )
+            Spacer(Modifier.height(24.dp))
+            Box(
+                Modifier.size((180f * pulse).dp).clip(CircleShape)
+                    .background(Brush.sweepGradient(listOf(
+                        Color(0xFFFC3D72), Color(0xFFFF8B42), Color(0xFFB43EFF),
+                        Color(0xFF3D7BFF), Color(0xFF16D6D0), Color(0xFFFC3D72)
+                    ))).shadow(28.dp, CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                if (lastUser.isNotBlank()) {
-                    Text(lastUser, color = Color(0xFFDAE6F7), fontSize = 14.sp, lineHeight = 20.sp)
-                }
-                if (lastReply.isNotBlank()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFF151F2D),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(lastReply, modifier = Modifier.padding(14.dp), color = Color(0xFFF0F4FA), fontSize = 14.sp, lineHeight = 21.sp)
+                Box(
+                    Modifier.size(118.dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(
+                            Color(0xFF15213B), Color(0xFF111629), Color(0xFF080D18)
+                        )))
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            if (errorMessage.isNotBlank()) {
+                Text(errorMessage, Modifier.fillMaxWidth(), color = Color(0xFFFF9292),
+                    fontSize = 11.sp, lineHeight = 16.sp)
+                Spacer(Modifier.height(12.dp))
+            }
+            if (lastUser.isNotBlank() || lastReply.isNotBlank()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (lastUser.isNotBlank()) {
+                        Text(lastUser, color = Color(0xFFDAE6F7), fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                    if (lastReply.isNotBlank()) {
+                        Surface(
+                            Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                            color = Color(0xFF151F2D), shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
+                                Text(lastReply, color = Color(0xFFF0F4FA),
+                                    fontSize = 14.sp, lineHeight = 21.sp)
+                            }
+                        }
                     }
                 }
             }
+            Spacer(Modifier.height(18.dp))
+            Text(stateLabel,
+                color = if (listening) Color(0xFF75C9FF) else Color(0xFF93A4BB),
+                fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(26.dp))
-        Text(
-            stateLabel,
-            color = if (listening) Color(0xFF75C9FF) else Color(0xFF93A4BB),
-            fontSize = 10.sp,
-            letterSpacing = 2.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.weight(1f))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = onMicClick,
-                modifier = Modifier.size(76.dp).shadow(18.dp, CircleShape),
-                shape = CircleShape,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087BFF))
-            ) {
-                MicrophoneIcon(active = listening)
-            }
-        }
-        Spacer(Modifier.height(22.dp))
+        Button(
+            onClick = onMicClick,
+            modifier = Modifier.size(68.dp).shadow(18.dp, CircleShape),
+            shape = CircleShape,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087BFF))
+        ) { MicrophoneIcon(active = listening) }
+        Spacer(Modifier.height(8.dp))
         TextButton(onClick = onSwitchToText) {
             Text("SWITCH TO TEXT", color = Color(0xFF75C9FF), fontSize = 10.sp, letterSpacing = 1.2.sp)
         }
-        Text("CLOSE VOICE TO RETURN TO CHAT", color = Color(0xFF56677F), fontSize = 8.sp, letterSpacing = 1.2.sp)
-        Spacer(Modifier.height(12.dp))
+        Text("CLOSE VOICE TO RETURN TO CHAT", color = Color(0xFF56677F),
+            fontSize = 8.sp, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(4.dp))
     }
 }
 
