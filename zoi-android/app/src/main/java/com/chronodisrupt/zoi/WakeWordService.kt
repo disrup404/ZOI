@@ -500,19 +500,8 @@ class WakeWordService : Service() {
                     )
                 }
             }
-            "compose_whatsapp" -> {
-                val number = args.optString("phone_number").filter(Char::isDigit)
-                val message = args.optString("message").trim()
-                if (number.length < 7 || message.isBlank()) {
-                    "I need a valid phone number and message before opening WhatsApp."
-                } else {
-                    val uri = Uri.parse("https://wa.me/$number?text=${Uri.encode(message)}")
-                    launchWakeWordActivity(
-                        Intent(Intent.ACTION_VIEW, uri),
-                        "Opening a WhatsApp draft. You decide whether to send it."
-                    )
-                }
-            }
+            "compose_whatsapp_to_contact" ->
+                "Open Jane to choose the contact and prepare the WhatsApp draft."
             else -> "I can answer that here, but open Jane to complete this phone action safely."
         }
     }
