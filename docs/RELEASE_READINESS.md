@@ -1,0 +1,41 @@
+# Jane Release Readiness
+
+This document tracks release preparation, separate from the functional test checklist.
+
+## Backend and Firebase configuration
+
+- [ ] Set `OPENROUTER_API_KEY` in Render.
+- [ ] Confirm `FIREBASE_PROJECT_ID=jane-a599a`.
+- [ ] Register a Firebase Web app and set `FIREBASE_WEB_API_KEY` in Render.
+- [ ] Set `FIREBASE_SERVICE_ACCOUNT_JSON` in Render using a private service-account JSON. Never commit it.
+- [ ] Enable Email/Password and Anonymous sign-in in Firebase Authentication.
+- [ ] Publish and verify the Firestore rules in `firestore.rules`.
+- [ ] Grant the first administrator custom claim using `zoi-backend/scripts/set_admin_claim.py`.
+- [ ] Open `/admin/` over HTTPS and verify that the dashboard can list and disable/enable accounts.
+- [ ] Decide whether to add App Check and a shared rate-limit store before wider public traffic.
+
+## Android release package
+
+- [ ] Create and securely back up a release signing keystore.
+- [ ] Add signing secrets to the release build pipeline. Never commit the keystore or passwords.
+- [ ] Verify the current Google Play target API requirement at submission time.
+- [ ] Set the final package name, version code, and version name.
+- [ ] Build and install a signed release APK/AAB, not only the debug artifact.
+- [ ] Verify the release build on multiple Android versions and at least one low-memory device.
+- [ ] Confirm wake-word and overlay foreground-service declarations comply with current Android and Play policies.
+- [ ] Review every permission and provide clear in-app explanations for microphone, overlay, notification access, screen capture, and file access.
+
+## Privacy, support, and store listing
+
+- [ ] Publish a final privacy policy at a stable public URL. The draft in `docs/PRIVACY_POLICY_DRAFT.md` requires review and a real contact address.
+- [ ] Add a support contact and account/data deletion instructions.
+- [ ] Complete Google Play Data safety declarations based on actual SDK behavior and provider contracts.
+- [ ] Confirm the minimum age and child-safety requirements.
+- [ ] Prepare screenshots, app description, feature graphic, and store listing.
+- [ ] Review OpenRouter, Firebase, Render, and Edge TTS terms, pricing, retention, and service limits.
+- [ ] Set up production monitoring, error alerts, backups, and an incident-response contact.
+- [ ] Confirm the Render free-tier sleep/availability behavior is acceptable or select a production plan.
+
+## Release decision
+
+Do not call Jane production-ready until the configuration items above are complete, a signed release build has passed the full device test checklist, and the privacy/store disclosures have been reviewed.
