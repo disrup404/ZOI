@@ -23,7 +23,7 @@ import firebase_admin
 from firebase_admin import auth as firebase_admin_auth
 from firebase_admin import credentials as firebase_admin_credentials
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 APP_NAME = "Jane Core"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -160,18 +160,22 @@ class DeviceActionResponse(BaseModel):
     arguments: dict
 
 
-class SetAlarmArgs(BaseModel):
+class StrictDeviceActionArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SetAlarmArgs(StrictDeviceActionArgs):
     hour: int = Field(ge=0, le=23)
     minute: int = Field(default=0, ge=0, le=59)
     label: str = Field(default="Jane alarm", max_length=80)
 
 
-class SetTimerArgs(BaseModel):
+class SetTimerArgs(StrictDeviceActionArgs):
     seconds: int = Field(ge=1, le=86400)
     label: str = Field(default="", max_length=80)
 
 
-class CreateCalendarEventArgs(BaseModel):
+class CreateCalendarEventArgs(StrictDeviceActionArgs):
     title: str = Field(min_length=1, max_length=120)
     start_at: str | None = Field(default=None, max_length=40)
     end_at: str | None = Field(default=None, max_length=40)
@@ -198,7 +202,7 @@ class CreateCalendarEventArgs(BaseModel):
         return self
 
 
-class ComposeSmsArgs(BaseModel):
+class ComposeSmsArgs(StrictDeviceActionArgs):
     phone_number: str = Field(min_length=3, max_length=40)
     message: str = Field(min_length=1, max_length=4000)
 
@@ -211,15 +215,15 @@ class ComposeSmsArgs(BaseModel):
         return value.strip()
 
 
-class ComposeSmsToContactArgs(BaseModel):
+class ComposeSmsToContactArgs(StrictDeviceActionArgs):
     message: str = Field(min_length=1, max_length=4000)
 
 
-class ComposeWhatsAppToContactArgs(BaseModel):
+class ComposeWhatsAppToContactArgs(StrictDeviceActionArgs):
     message: str = Field(min_length=1, max_length=4000)
 
 
-class ComposeEmailArgs(BaseModel):
+class ComposeEmailArgs(StrictDeviceActionArgs):
     email: str = Field(min_length=3, max_length=254)
     subject: str = Field(default="", max_length=200)
     body: str = Field(min_length=1, max_length=8000)
@@ -866,6 +870,8 @@ async def chat(
 
             if action_model == "app":
                 from pydantic import TypeAdapter
+                if set(raw_arguments) != {"app_name"}:
+                    raise ValueError("open_app accepts only the app_name argument")
                 arguments = TypeAdapter(dict[str, str]).validate_python(raw_arguments)
                 app_name = arguments.get("app_name", "").strip()
                 if not app_name or len(app_name) > 100:

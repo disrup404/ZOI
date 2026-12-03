@@ -123,6 +123,14 @@ class DeviceActionSchemaValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             main.ComposeEmailArgs(email="not-an-email", body="Hello")
 
+    def test_device_action_schemas_reject_unexpected_arguments(self):
+        with self.assertRaises(ValueError):
+            main.SetAlarmArgs(hour=7, minute=30, phone_number="123")
+
+    def test_timer_rejects_unexpected_arguments(self):
+        with self.assertRaises(ValueError):
+            main.SetTimerArgs(seconds=30, app_name="Clock")
+
 
 class CalendarActionValidationTests(unittest.TestCase):
     def test_calendar_event_accepts_valid_local_times(self):
