@@ -105,6 +105,18 @@ class WakeWordService : Service() {
         return START_STICKY
     }
 
+    private fun openJanePendingIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return PendingIntent.getActivity(
+            this,
+            2404,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun startAsForegroundService() {
         val stopIntent = PendingIntent.getService(
             this,
@@ -115,7 +127,8 @@ class WakeWordService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Jane voice activation is on")
-            .setContentText("Wake phrases are detected on this phone. Tap Turn off to stop.")
+            .setContentText("Wake phrases are detected on this phone. Tap to open Jane or use Turn off to stop.")
+            .setContentIntent(openJanePendingIntent())
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Turn off", stopIntent).build())
             .build()
@@ -157,6 +170,7 @@ class WakeWordService : Service() {
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Jane voice assistant")
             .setContentText(message)
+            .setContentIntent(openJanePendingIntent())
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Turn off", stopIntent).build())
             .build()
