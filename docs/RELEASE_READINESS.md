@@ -30,7 +30,8 @@ This document tracks release preparation, separate from the functional test chec
 ## Privacy, support, and store listing
 
 - [ ] Publish a final privacy policy at a stable public URL. The draft in `docs/PRIVACY_POLICY_DRAFT.md` requires review and a real contact address.
-- [ ] Add a support contact and account/data deletion instructions.
+- [ ] Add a real support contact and publish clear instructions for the in-app registered-account and guest-data deletion controls.
+- [ ] Verify both deletion flows on a device, including Firestore conversation/profile cleanup and local cache reset.
 - [ ] Complete Google Play Data safety declarations based on actual SDK behavior and provider contracts.
 - [ ] Confirm the minimum age and child-safety requirements.
 - [ ] Prepare screenshots, app description, feature graphic, and store listing.
