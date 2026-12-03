@@ -138,7 +138,7 @@ class ProtectedRouteTests(unittest.TestCase):
             response = client.post("/v1/tts", json={"text": "Hello"})
         self.assertEqual(response.status_code, 401)
 
-    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "sub": "admin-user"})
+    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "email_verified": True, "sub": "admin-user"})
     def test_admin_cannot_disable_own_account(self, _verify):
         with TestClient(main.app) as client:
             response = client.post(
