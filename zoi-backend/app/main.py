@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import time
+from datetime import datetime
 from pathlib import Path
 
 import requests
@@ -22,7 +23,7 @@ import firebase_admin
 from firebase_admin import auth as firebase_admin_auth
 from firebase_admin import credentials as firebase_admin_credentials
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 APP_NAME = "Jane Core"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -159,6 +160,25 @@ class CreateCalendarEventArgs(BaseModel):
     end_at: str | None = Field(default=None, max_length=40)
     location: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_event_times(self):
+        parsed = {}
+        for field_name in ("start_at", "end_at"):
+            value = getattr(self, field_name)
+            if value is None:
+                continue
+            try:
+                parsed[field_name] = datetime.fromisoformat(value)
+            except ValueError as error:
+                raise ValueError(f"{field_name} must be an ISO local date-time.") from error
+            if parsed[field_name].tzinfo is not None:
+                raise ValueError(f"{field_name} must not include a timezone offset; use the device's local time.")
+        if "end_at" in parsed and "start_at" not in parsed:
+            raise ValueError("end_at requires start_at.")
+        if "end_at" in parsed and parsed["end_at"] <= parsed["start_at"]:
+            raise ValueError("end_at must be later than start_at.")
+        return self
 
 
 class ComposeSmsArgs(BaseModel):

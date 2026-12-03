@@ -90,6 +90,38 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
 if __name__ == "__main__":
     unittest.main()
 
+class CalendarActionValidationTests(unittest.TestCase):
+    def test_calendar_event_accepts_valid_local_times(self):
+        payload = main.CreateCalendarEventArgs(
+            title="Meeting",
+            start_at="2026-12-04T10:00:00",
+            end_at="2026-12-04T11:00:00",
+        )
+        self.assertEqual(payload.title, "Meeting")
+
+    def test_calendar_event_rejects_end_without_start(self):
+        with self.assertRaises(ValueError):
+            main.CreateCalendarEventArgs(
+                title="Meeting",
+                end_at="2026-12-04T11:00:00",
+            )
+
+    def test_calendar_event_rejects_end_before_start(self):
+        with self.assertRaises(ValueError):
+            main.CreateCalendarEventArgs(
+                title="Meeting",
+                start_at="2026-12-04T11:00:00",
+                end_at="2026-12-04T10:00:00",
+            )
+
+    def test_calendar_event_rejects_timezone_offsets_for_local_device_time(self):
+        with self.assertRaises(ValueError):
+            main.CreateCalendarEventArgs(
+                title="Meeting",
+                start_at="2026-12-04T10:00:00+01:00",
+            )
+
+
 class ProtectedRouteTests(unittest.TestCase):
     def test_chat_route_rejects_missing_authentication(self):
         with TestClient(main.app) as client:
