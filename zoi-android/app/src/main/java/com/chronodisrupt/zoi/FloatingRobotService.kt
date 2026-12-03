@@ -33,6 +33,9 @@ import kotlin.random.Random
  * and never reads the screen or records audio from this service.
  */
 class FloatingRobotService : Service() {
+    companion object {
+        @Volatile var isRunning: Boolean = false
+    }
     private lateinit var windowManager: WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private var robotView: FloatingRobotView? = null
@@ -44,6 +47,7 @@ class FloatingRobotService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         createNotificationChannel()
         startAsForegroundService()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -174,6 +178,7 @@ class FloatingRobotService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         serviceStopping = true
         cancelWander()
         handler.removeCallbacks(wanderRunnable)

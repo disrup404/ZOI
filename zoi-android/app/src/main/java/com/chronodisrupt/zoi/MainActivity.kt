@@ -813,13 +813,15 @@ private fun JaneChatScreen(
                 isDefaultAssistant = assistantRoleManager?.isRoleHeld(
                     android.app.role.RoleManager.ROLE_ASSISTANT
                 ) == true
+                wakeWordActive = WakeWordService.isRunning
+                overlayActive = FloatingRobotService.isRunning
             }
         }
         activity?.lifecycle?.addObserver(observer)
         onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
-    var wakeWordActive by remember { mutableStateOf(false) }
-    var overlayActive by remember { mutableStateOf(false) }
+    var wakeWordActive by remember { mutableStateOf(WakeWordService.isRunning) }
+    var overlayActive by remember { mutableStateOf(FloatingRobotService.isRunning) }
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {

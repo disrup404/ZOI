@@ -49,6 +49,9 @@ import kotlin.concurrent.thread
  * send its transcript to Jane Core.
  */
 class WakeWordService : Service() {
+    companion object {
+        @Volatile var isRunning: Boolean = false
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var keywordSpotter: KeywordSpotter? = null
     @Volatile private var keywordStream: OnlineStream? = null
@@ -62,6 +65,7 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         serviceActive = true
         createNotificationChannel()
         startAsForegroundService()
@@ -402,6 +406,7 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         serviceActive = false
         stopWakeWordCapture()
         stopSpeechRecognizer()
