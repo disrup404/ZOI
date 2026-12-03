@@ -187,7 +187,7 @@ class WakeWordService : Service() {
     }
 
     private fun startWakeWordListening() {
-        if (!serviceActive || listeningForWakeWord) return
+        if (!serviceActive || listeningForWakeWord || recordingThread?.isAlive == true) return
 
         try {
             if (keywordSpotter == null) keywordSpotter = createKeywordSpotter()
