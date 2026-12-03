@@ -559,9 +559,10 @@ private fun JaneAppRoot(
     var authUser by remember { mutableStateOf(auth.currentUser) }
     var authReady by remember { mutableStateOf(auth.currentUser != null) }
     var authError by remember { mutableStateOf("") }
-    // A system-assistant launch should auto-open voice only for the first
-    // authenticated session, not again after a later account switch.
-    var assistantLaunchUid by remember { mutableStateOf(auth.currentUser?.uid) }
+    // Consume the system-assistant launch once. A later account switch must
+    // not reopen voice or unexpectedly request the microphone again.
+    var assistantLaunchReady by remember { mutableStateOf(false) }
+    var assistantLaunchConsumed by remember { mutableStateOf(false) }
     var introCompleted by remember {
         mutableStateOf(preferences.getBoolean("intro_completed", false))
     }
@@ -582,9 +583,11 @@ private fun JaneAppRoot(
         onDispose { auth.removeAuthStateListener(listener) }
     }
 
-    LaunchedEffect(authUser?.uid) {
-        if (assistantLaunchUid == null && authUser != null) {
-            assistantLaunchUid = authUser.uid
+    LaunchedEffect(authUser?.uid, introCompleted) {
+        if (startVoiceInput && !assistantLaunchConsumed && authUser != null && introCompleted) {
+            assistantLaunchReady = true
+            withFrameNanos { }
+            assistantLaunchConsumed = true
         }
     }
 
@@ -633,7 +636,7 @@ private fun JaneAppRoot(
     } else if (introCompleted) {
         androidx.compose.runtime.key(authUser!!.uid) {
         JaneChatScreen(
-            startVoiceInput = startVoiceInput && authUser!!.uid == assistantLaunchUid,
+            startVoiceInput = startVoiceInput && assistantLaunchReady && !assistantLaunchConsumed,
             onSpeak = onSpeak,
             onListen = onListen,
             onStopListening = onStopListening,
