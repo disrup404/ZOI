@@ -97,6 +97,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -174,6 +176,8 @@ private fun parseSavedChatSessions(serialized: String): List<ChatSession> {
 }
 
 class MainActivity : ComponentActivity() {
+    private val assistantLaunchRequests = MutableStateFlow(0)
+
     companion object {
         const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrupt.zoi.LAUNCHED_AS_ASSISTANT"
     }
@@ -191,9 +195,11 @@ class MainActivity : ComponentActivity() {
         // making the first chat message pay the cold-start cost.
         warmBackend()
         setContent {
+            val assistantLaunchCount by assistantLaunchRequests.collectAsState()
             MaterialTheme {
                 JaneAppRoot(
                     startVoiceInput = intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false),
+                    assistantLaunchCount = assistantLaunchCount,
                     onSpeak = { text, stateChanged -> speak(text, stateChanged) },
                     onListen = { onText, onError -> startListening(onText, onError) },
                     onStopListening = { speechRecognizer?.stopListening() },
@@ -417,6 +423,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false)) {
+            assistantLaunchRequests.value += 1
+        }
+    }
+
     override fun onDestroy() {
         speechRecognizer?.destroy()
         stopSpeaking { }
@@ -427,6 +441,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun JaneAppRoot(
     startVoiceInput: Boolean,
+    assistantLaunchCount: Int,
     onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
@@ -1461,58 +1476,52 @@ private fun JaneChatScreen(
         }
     }
 
+    fun beginAssistantVoiceInput() {
+        voiceScreen = true
+        listening = true
+        status = "LISTENING"
+        errorText = ""
+        onListen(
+            { spoken ->
+                listening = false
+                lastVoiceUser = spoken
+                status = "THINKING"
+                sendText(spoken)
+            },
+            { error ->
+                listening = false
+                status = "SYSTEM ONLINE"
+                errorText = error
+            }
+        )
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            voiceScreen = true
-            listening = true
-            status = "LISTENING"
-            errorText = ""
-            onListen(
-                { spoken ->
-                    listening = false
-                    lastVoiceUser = spoken
-                    status = "THINKING"
-                    sendText(spoken)
-                },
-                { error ->
-                    listening = false
-                    status = "SYSTEM ONLINE"
-                    errorText = error
-                }
-            )
+            beginAssistantVoiceInput()
         } else {
             errorText = "Microphone permission is needed for voice input."
         }
     }
 
-    LaunchedEffect(startVoiceInput) {
-        if (startVoiceInput) {
-            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                voiceScreen = true
-                listening = true
-                status = "LISTENING"
-                errorText = ""
-                onListen(
-                    { spoken ->
-                        listening = false
-                        lastVoiceUser = spoken
-                        status = "THINKING"
-                        sendText(spoken)
-                    },
-                    { error ->
-                        listening = false
-                        status = "SYSTEM ONLINE"
-                        errorText = error
-                    }
-                )
-            } else {
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
+    fun requestAssistantVoiceInput() {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            beginAssistantVoiceInput()
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    LaunchedEffect(startVoiceInput) {
+        if (startVoiceInput) requestAssistantVoiceInput()
+    }
+
+    LaunchedEffect(assistantLaunchCount) {
+        if (assistantLaunchCount > 0) requestAssistantVoiceInput()
     }
 
     DisposableEffect(Unit) {
