@@ -128,6 +128,9 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Send a chat request with an invalid or expired token; confirm HTTP 401.
 - [ ] Send speech requests without a token; confirm they are rejected.
 - [ ] Confirm the Android chat client automatically attaches the Firebase ID token.
+- [ ] With App Check enforcement enabled, confirm chat and speech requests include a valid `X-Firebase-AppCheck` token.
+- [ ] Confirm requests with a missing or invalid App Check token are rejected when `FIREBASE_APP_CHECK_REQUIRED=true`.
+- [ ] Confirm App Check enforcement remains disabled until debug tokens are registered and the Play Integrity release app has been verified.
 - [ ] Confirm streamed TTS audio uses the authenticated OkHttp request and does not place tokens in URLs.
 - [ ] Send more than 20 chat requests for one UID inside one minute; confirm HTTP 429 and a Retry-After header.
 - [ ] Send more than 60 speech requests for one UID inside one minute; confirm HTTP 429.
@@ -166,7 +169,7 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Publish a complete privacy policy with a real support/privacy contact; the repository draft is not sufficient.
 - [ ] Complete Play Console Data safety and permission declarations.
 - [ ] Confirm the store listing, screenshots, age rating, and support details are complete.
-- [ ] Review App Check and a shared rate-limit store before wider public traffic.
+- [ ] Verify App Check enforcement and a shared rate-limit store before wider public traffic.
 - [ ] Verify backup, monitoring, incident response, and Render plan/availability are adequate for launch.
 
 ## Result record
