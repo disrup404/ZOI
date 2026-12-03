@@ -97,8 +97,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -175,9 +175,11 @@ private fun parseSavedChatSessions(serialized: String): List<ChatSession> {
     return result.sortedByDescending { it.updatedAt }
 }
 
-class MainActivity : ComponentActivity() {
-    private val assistantLaunchRequests = MutableStateFlow(0)
+private object AssistantLaunchEvents {
+    val channel = Channel<Unit>(Channel.BUFFERED)
+}
 
+class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrupt.zoi.LAUNCHED_AS_ASSISTANT"
     }
@@ -196,11 +198,9 @@ class MainActivity : ComponentActivity() {
         warmBackend()
         val launchedAsAssistant = intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false)
         setContent {
-            val assistantLaunchCount by assistantLaunchRequests.collectAsState()
             MaterialTheme {
                 JaneAppRoot(
                     startVoiceInput = launchedAsAssistant,
-                    assistantLaunchCount = assistantLaunchCount,
                     onSpeak = { text, stateChanged -> speak(text, stateChanged) },
                     onListen = { onText, onError -> startListening(onText, onError) },
                     onStopListening = { speechRecognizer?.stopListening() },
@@ -428,7 +428,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false)) {
-            assistantLaunchRequests.value += 1
+            AssistantLaunchEvents.channel.trySend(Unit)
         }
     }
 
@@ -442,7 +442,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun JaneAppRoot(
     startVoiceInput: Boolean,
-    assistantLaunchCount: Int,
     onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
@@ -1525,8 +1524,10 @@ private fun JaneChatScreen(
         if (startVoiceInput) requestAssistantVoiceInput()
     }
 
-    LaunchedEffect(assistantLaunchCount) {
-        if (assistantLaunchCount > 0) requestAssistantVoiceInput()
+    LaunchedEffect(Unit) {
+        AssistantLaunchEvents.channel.receiveAsFlow().collect {
+            requestAssistantVoiceInput()
+        }
     }
 
     DisposableEffect(Unit) {
