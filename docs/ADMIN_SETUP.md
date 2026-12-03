@@ -60,6 +60,6 @@ When `FIREBASE_SERVICE_ACCOUNT_JSON` is configured, the backend also checks Fire
 
 ## Operational limitations
 
-- Chat (20/minute), speech (60/minute), and administrator API operations (30/minute) use per-account sliding-window limits. With `REDIS_URL`, enforcement is shared across backend instances and survives process restarts. Without it, Jane uses a process-local fallback that resets on restart and is not suitable for multiple instances. Request counters shown in the dashboard remain per-process operational metrics, not billing records.
+- Chat (20/minute), speech (60/minute), and administrator API operations (30/minute) use per-account sliding-window limits. With `REDIS_URL`, enforcement and last-minute dashboard activity metrics are shared across backend instances and survive process restarts. Without it, Jane uses a process-local fallback that resets on restart and is not suitable for multiple instances. The dashboard's since-restart counters remain local to the process serving the dashboard request, so they are operational indicators, not billing records.
 - The dashboard is an internal operations tool, not a public user-facing page. Keep the administrator claim restricted to trusted operators and protect the Render service-account environment variable.
 - Disabling an account blocks future Firebase-authenticated API requests once its ID token is rejected/expired or refreshed. It does not erase that user's Firestore data.
