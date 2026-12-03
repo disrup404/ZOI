@@ -36,6 +36,8 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 
 ## 2. Voice experience and response speed
 
+**Implementation note:** Jane still waits for the model to finish generating the full text before starting speech. The speech audio itself is streamed and long replies are split into sequential chunks. This is not token-by-token model streaming; measure first-audio latency separately.
+
 - [ ] Grant microphone permission and start voice input from the microphone button.
 - [ ] Confirm the dedicated Jane Voice screen opens and shows the listening state.
 - [ ] Speak a request and confirm the recognized text is sent to Jane.
