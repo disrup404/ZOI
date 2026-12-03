@@ -77,6 +77,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Run backend unit tests
+        run: python -m unittest discover -s tests -v
+
       - name: Verify backend imports
         run: python -c "from app.main import app; print(app.title)"
 
