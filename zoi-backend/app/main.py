@@ -396,7 +396,10 @@ def get_firebase_admin_app():
     except ValueError:
         raise HTTPException(status_code=503, detail="Firebase Admin credentials are not valid JSON.")
     except Exception:
-        existing = next((item for item in firebase_admin._apps.values() if item.name == "jane-admin"), None)
+        try:
+            existing = firebase_admin.get_app("jane-admin")
+        except ValueError:
+            existing = None
         if existing is not None:
             _firebase_admin_app = existing
             return existing
