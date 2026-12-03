@@ -33,7 +33,7 @@ Information sent to these providers is subject to their own terms and privacy po
 
 ## Permissions and user choice
 
-- Microphone access is used when the user starts voice input or enables wake-word functionality.
+- Microphone access is used when the user starts voice input or enables wake-word functionality. When wake-word listening is enabled, Jane's sherpa-onnx keyword model analyzes audio locally on the device to detect the wake phrase; that detection audio is not sent to Jane Core. After a wake phrase is detected, Android's configured speech-recognition provider transcribes the command, and Jane sends the transcript to its backend.
 - Notification access is optional and notification content is shared only when the user enables the setting.
 - Screen capture requires the Android system's explicit permission flow.
 - Files are read only after the user chooses a file through Android's system picker.
