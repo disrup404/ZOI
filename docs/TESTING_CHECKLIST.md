@@ -26,6 +26,7 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Press Android system Back from the account screen and confirm it returns to chat without exiting Jane.
 - [ ] Start a new chat and confirm the previous conversation remains in history.
 - [ ] Open an older conversation and confirm its messages restore correctly.
+- [ ] Confirm all retained conversations (up to the local history limit) are reachable from the drawer.
 - [ ] Switch between Chat, Write, Code, Research, and Think modes.
 - [ ] Confirm the selected mode is reflected in the next request.
 - [ ] Test multiline text input, keyboard appearance, scrolling, and send behavior.
