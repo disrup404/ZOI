@@ -645,6 +645,8 @@ private fun JaneAppRoot(
             onStopSpeaking = onStopSpeaking,
             authUser = authUser!!,
             onAccountDeleted = {
+                // Deleting an account also stops the independent microphone service.
+                context.stopService(Intent(context, WakeWordService::class.java))
                 authReady = false
                 authError = ""
                 JaneFirebase.ensureGuest { user, error ->
