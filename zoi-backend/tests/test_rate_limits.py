@@ -30,13 +30,17 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
 
         await main.enforce_user_rate_limit("user-b", "chat")
 
-    async def test_redis_rate_limit_records_per_instance_metrics(self):
+    async def test_redis_rate_limit_uses_shared_metrics_keys(self):
         redis_client = AsyncMock()
         redis_client.eval.return_value = [1, 0]
         with patch.object(main, "_redis_rate_limit_client", redis_client):
             await main.enforce_user_rate_limit("redis-user", "chat")
         redis_client.eval.assert_awaited_once()
-        self.assertEqual(len(main._rate_limit_events["redis-user"]["chat"]), 1)
+        arguments = redis_client.eval.await_args.args
+        self.assertEqual(arguments[1], 3)
+        self.assertEqual(arguments[2], "jane:rate-limit:chat:redis-user")
+        self.assertEqual(arguments[3], "jane:metrics:requests:chat")
+        self.assertEqual(arguments[4], "jane:metrics:active-accounts")
 
     async def test_redis_rate_limit_returns_429_with_retry_after(self):
         redis_client = AsyncMock()
