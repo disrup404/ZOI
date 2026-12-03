@@ -148,9 +148,10 @@ private class PostBodyAudioDataSource(
     private val client: OkHttpClient,
     private val text: String
 ) : DataSource {
-    private var response: okhttp3.Response? = null
-    private var inputStream: InputStream? = null
-    private var currentUri: Uri? = null
+    @Volatile private var activeCall: Call? = null
+    @Volatile private var response: okhttp3.Response? = null
+    @Volatile private var inputStream: InputStream? = null
+    @Volatile private var currentUri: Uri? = null
 
     override fun addTransferListener(transferListener: TransferListener) = Unit
 
@@ -162,19 +163,28 @@ private class PostBodyAudioDataSource(
             .url(dataSpec.uri.toString())
             .post(body)
             .build()
-        val opened = client.newCall(request).execute()
+        val call = client.newCall(request)
+        activeCall = call
+        val opened = try {
+            call.execute()
+        } catch (error: IOException) {
+            activeCall = null
+            throw error
+        }
         response = opened
         if (!opened.isSuccessful) {
             val statusCode = opened.code
             val detail = opened.body?.string().orEmpty().take(160)
             opened.close()
             response = null
+            activeCall = null
             throw IOException("TTS request failed (HTTP $statusCode): $detail")
         }
         val audioBody = opened.body
         if (audioBody == null) {
             opened.close()
             response = null
+            activeCall = null
             throw IOException("The TTS service returned an empty audio response.")
         }
         inputStream = audioBody.byteStream()
@@ -193,6 +203,11 @@ private class PostBodyAudioDataSource(
         response?.headers?.toMultimap() ?: emptyMap()
 
     override fun close() {
+        // ExoPlayer may release this data source while OkHttp is still waiting
+        // for response headers. Cancel the call itself so mic interruption is
+        // not held hostage by the HTTP read timeout.
+        activeCall?.cancel()
+        activeCall = null
         try {
             inputStream?.close()
         } finally {
