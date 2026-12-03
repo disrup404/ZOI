@@ -24,7 +24,7 @@ Information is used to answer requests, perform user-approved device actions, ma
 ## Service providers
 
 Jane currently relies on:
-- Firebase Authentication and Cloud Firestore for account identity and cloud conversation storage.
+- Firebase Authentication and Cloud Firestore for account identity and cloud conversation storage.\n- Firebase App Check with Google Play Integrity for app/device attestation when enabled.
 - Render to host Jane Core.
 - A Redis service may be used for short-lived, shared rate-limit timestamps when configured by the operator.
 - OpenRouter to route AI requests to the configured language model.
@@ -44,13 +44,13 @@ Information sent to these providers is subject to their own terms and privacy po
 
 ## Storage and retention
 
-Conversation history is stored locally on the device and, for the signed-in Firebase account, in that account's Firestore data. Temporary backend request counters are held in memory and reset when the backend process restarts.
+Conversation history is stored locally on the device and, for the signed-in Firebase account, in that account's Firestore data. Short-lived rate-limit timestamps are stored in Redis when configured and expire with the rate-limit window; otherwise, they are held in backend memory and reset when the process restarts. Operational since-restart counters remain process-local.
 
 When a registered user chooses Delete Account, Jane reauthenticates the user, deletes the user's Firestore conversation documents and profile document, deletes the Firebase Authentication account, and starts a new guest session. Guest users can choose Delete Guest Data to delete the anonymous Firebase account and its cloud conversations and profile. In both cases, local caches associated with the deleted identity are cleared and Jane starts a fresh guest session. Third-party providers may retain information under their own policies.
 
 ## Security
 
-Jane requires a valid Firebase Authentication ID token for chat and speech endpoints, applies per-account request limits, and restricts administrator endpoints to Firebase accounts with a server-managed administrator custom claim. Administrator account operations also require Firebase Admin SDK credentials on the backend.
+Jane requires a valid Firebase Authentication ID token for chat and speech endpoints, applies per-account request limits, and can require Firebase App Check attestation tokens from the registered Android app. Administrator endpoints are restricted to Firebase accounts with a server-managed administrator custom claim. Administrator account operations also require Firebase Admin SDK credentials on the backend.
 
 No internet-connected service can guarantee absolute security. Users should avoid sharing passwords, payment credentials, or other highly sensitive information in conversations.
 
