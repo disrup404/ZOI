@@ -102,6 +102,28 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
 if __name__ == "__main__":
     unittest.main()
 
+class DeviceActionSchemaValidationTests(unittest.TestCase):
+    def test_sms_accepts_international_phone_number(self):
+        payload = main.ComposeSmsArgs(phone_number="+234 803-123-4567", message="Hello")
+        self.assertEqual(payload.phone_number, "+234 803-123-4567")
+
+    def test_sms_rejects_non_phone_characters(self):
+        with self.assertRaises(ValueError):
+            main.ComposeSmsArgs(phone_number="call-me-now", message="Hello")
+
+    def test_sms_rejects_too_few_digits(self):
+        with self.assertRaises(ValueError):
+            main.ComposeSmsArgs(phone_number="++-", message="Hello")
+
+    def test_email_accepts_valid_address(self):
+        payload = main.ComposeEmailArgs(email="person@example.com", body="Hello")
+        self.assertEqual(payload.email, "person@example.com")
+
+    def test_email_rejects_malformed_address(self):
+        with self.assertRaises(ValueError):
+            main.ComposeEmailArgs(email="not-an-email", body="Hello")
+
+
 class CalendarActionValidationTests(unittest.TestCase):
     def test_calendar_event_accepts_valid_local_times(self):
         payload = main.CreateCalendarEventArgs(

@@ -23,7 +23,7 @@ import firebase_admin
 from firebase_admin import auth as firebase_admin_auth
 from firebase_admin import credentials as firebase_admin_credentials
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 APP_NAME = "Jane Core"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -202,6 +202,14 @@ class ComposeSmsArgs(BaseModel):
     phone_number: str = Field(min_length=3, max_length=40)
     message: str = Field(min_length=1, max_length=4000)
 
+    @field_validator("phone_number")
+    @classmethod
+    def validate_phone_number(cls, value: str) -> str:
+        allowed = set("0123456789+().,- *#;")
+        if any(character not in allowed for character in value) or sum(character.isdigit() for character in value) < 3:
+            raise ValueError("phone_number must contain at least three digits and only phone-number characters.")
+        return value.strip()
+
 
 class ComposeSmsToContactArgs(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
@@ -215,6 +223,15 @@ class ComposeEmailArgs(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     subject: str = Field(default="", max_length=200)
     body: str = Field(min_length=1, max_length=8000)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_address(cls, value: str) -> str:
+        import re
+        pattern = r"^[A-Za-z0-9.!#$%&'*+/=?^_\x60{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
+        if not re.fullmatch(pattern, value):
+            raise ValueError("email must be a valid email address.")
+        return value
 
 
 DEVICE_ACTION_SCHEMAS = {
