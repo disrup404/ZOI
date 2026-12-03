@@ -17,7 +17,7 @@ Set these environment variables on the Jane Core service:
 
 - `FIREBASE_PROJECT_ID=jane-a599a`
 - `FIREBASE_WEB_API_KEY=<the Web app API key>`
-- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`
+- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`\n- `REDIS_URL=<private Redis connection URL>` (required for shared rate limiting across multiple backend instances)
 
 Create the service-account JSON from Firebase Console -> Project settings -> Service accounts -> Generate new private key. Keep the downloaded file private. Do not commit it to Git, upload it to the repository, or paste it into chat. The backend uses it only for Firebase Admin SDK account listing and account disable/enable operations.
 
@@ -41,7 +41,7 @@ To revoke administrator access:
 python scripts/set_admin_claim.py FIREBASE_USER_UID --revoke
 ```
 
-The user must sign out and sign in again after a claim change so Firebase issues a refreshed ID token. The administrator account must have a verified email address before the dashboard accepts its token.
+The user must sign out and sign in again after a claim change so Firebase issues a refreshed ID token. The administrator account must have a verified email address before the dashboard accepts its token. The claim script refuses to grant admin access to an account whose email is not verified.
 
 ## 4. Open the dashboard
 
@@ -60,6 +60,6 @@ When `FIREBASE_SERVICE_ACCOUNT_JSON` is configured, the backend also checks Fire
 
 ## Operational limitations
 
-- Chat (20/minute), speech (60/minute), and administrator API operations (30/minute) are rate-limited per account. The limiter and request counters are in memory. They reset when the backend restarts and are local to each backend instance. Use a shared store such as Redis before running multiple instances or relying on these counters for billing or security investigations.
+- Chat (20/minute), speech (60/minute), and administrator API operations (30/minute) use per-account sliding-window limits. With `REDIS_URL`, enforcement is shared across backend instances and survives process restarts. Without it, Jane uses a process-local fallback that resets on restart and is not suitable for multiple instances. Request counters shown in the dashboard remain per-process operational metrics, not billing records.
 - The dashboard is an internal operations tool, not a public user-facing page. Keep the administrator claim restricted to trusted operators and protect the Render service-account environment variable.
 - Disabling an account blocks future Firebase-authenticated API requests once its ID token is rejected/expired or refreshed. It does not erase that user's Firestore data.

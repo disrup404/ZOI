@@ -12,7 +12,7 @@ This document tracks release preparation, separate from the functional test chec
 - [ ] Publish and verify the Firestore rules in `firestore.rules`.
 - [ ] Grant the first administrator custom claim using `zoi-backend/scripts/set_admin_claim.py`.
 - [ ] Open `/admin/` over HTTPS and verify that the dashboard can list and disable/enable accounts.
-- [ ] Decide whether to add App Check and a shared rate-limit store before wider public traffic.
+- [ ] Configure `REDIS_URL` for shared rate limiting before public multi-instance traffic; the process-local fallback is for development or a single-process preview.\n- [ ] Evaluate and enable Firebase App Check before wider public traffic.
 
 ## Android release package
 

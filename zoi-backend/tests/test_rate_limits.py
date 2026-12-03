@@ -216,3 +216,43 @@ class ProtectedRouteTests(unittest.TestCase):
                 headers={"Authorization": "Bearer valid-token"},
             )
         self.assertEqual(response.status_code, 403)
+
+
+class SharedRateLimitTests(unittest.IsolatedAsyncioTestCase):
+    async def test_redis_backend_allows_request_and_uses_uid_scoped_key(self):
+        class FakeRedis:
+            def __init__(self):
+                self.args = None
+
+            async def eval(self, *args):
+                self.args = args
+                return [1, 0]
+
+        fake = FakeRedis()
+        with patch.object(main, "_redis_rate_limit_client", fake):
+            await main.enforce_user_rate_limit("user-redis", "chat")
+        self.assertEqual(fake.args[1], 1)
+        self.assertEqual(fake.args[2], "jane:rate-limit:chat:user-redis")
+        self.assertEqual(fake.args[3], 20)
+        self.assertEqual(fake.args[4], 60000)
+
+    async def test_redis_backend_returns_retry_after_when_limited(self):
+        class FakeRedis:
+            async def eval(self, *args):
+                return [0, 17]
+
+        with patch.object(main, "_redis_rate_limit_client", FakeRedis()):
+            with self.assertRaises(HTTPException) as raised:
+                await main.enforce_user_rate_limit("user-redis", "tts")
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertEqual(raised.exception.headers["Retry-After"], "17")
+
+    async def test_redis_failure_fails_closed(self):
+        class BrokenRedis:
+            async def eval(self, *args):
+                raise RuntimeError("redis unavailable")
+
+        with patch.object(main, "_redis_rate_limit_client", BrokenRedis()):
+            with self.assertRaises(HTTPException) as raised:
+                await main.enforce_user_rate_limit("user-redis", "chat")
+        self.assertEqual(raised.exception.status_code, 503)

@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+import secrets
 import time
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +14,8 @@ from typing import Literal
 
 import edge_tts
 import httpx
+import redis.asyncio as redis
+from redis.exceptions import RedisError
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -72,17 +75,44 @@ Never use the em dash character (—). Use commas, full stops, colons, semicolon
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _redis_rate_limit_client
     # Reuse connections to OpenRouter across requests instead of creating a
     # new HTTP client (and TCP/TLS connection) for every message.
     app.state.http_client = httpx.AsyncClient(
         timeout=httpx.Timeout(75.0, connect=15.0),
         limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
     )
+    redis_url = os.getenv("REDIS_URL", "").strip()
+    if redis_url:
+        redis_client = redis.from_url(
+            redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_connect_timeout=5,
+            socket_timeout=5,
+            health_check_interval=30,
+        )
+        try:
+            await redis_client.ping()
+        except Exception:
+            await redis_client.aclose()
+            await app.state.http_client.aclose()
+            logger.exception("redis_rate_limiter_connection_failed")
+            raise RuntimeError("REDIS_URL is configured but the shared rate-limit store is unavailable.")
+        _redis_rate_limit_client = redis_client
+        app.state.rate_limit_backend = "redis"
+    else:
+        _redis_rate_limit_client = None
+        app.state.rate_limit_backend = "process-local"
+        logger.warning("REDIS_URL is not configured; rate limits are process-local.")
     app.state.started_at = time.time()
     logger.info("Jane Core started; configured_models=%s", MODELS)
     try:
         yield
     finally:
+        if _redis_rate_limit_client is not None:
+            await _redis_rate_limit_client.aclose()
+            _redis_rate_limit_client = None
         await app.state.http_client.aclose()
         logger.info("Jane Core HTTP client closed")
 
@@ -376,6 +406,22 @@ async def require_firebase_user(
 
 _rate_limit_lock = asyncio.Lock()
 _rate_limit_events: dict[str, dict[str, list[float]]] = {}
+_redis_rate_limit_client = None
+REDIS_RATE_LIMIT_SCRIPT = """
+local now = redis.call('TIME')
+local now_ms = (tonumber(now[1]) * 1000) + math.floor(tonumber(now[2]) / 1000)
+local window_ms = tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now_ms - window_ms)
+local count = redis.call('ZCARD', KEYS[1])
+if count >= tonumber(ARGV[1]) then
+    local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+    local retry_ms = tonumber(oldest[2]) + window_ms - now_ms
+    return {0, math.max(1, math.ceil(retry_ms / 1000))}
+end
+redis.call('ZADD', KEYS[1], now_ms, ARGV[3])
+redis.call('PEXPIRE', KEYS[1], window_ms)
+return {1, 0}
+"""
 RATE_LIMITS = {
     "chat": (20, 60.0),
     "tts": (60, 60.0),
@@ -391,6 +437,41 @@ _rate_limit_metrics = {
 
 async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
     limit, window_seconds = RATE_LIMITS[bucket]
+    if _redis_rate_limit_client is not None:
+        key = f"jane:rate-limit:{bucket}:{uid}"
+        try:
+            allowed, retry_after = await _redis_rate_limit_client.eval(
+                REDIS_RATE_LIMIT_SCRIPT,
+                1,
+                key,
+                limit,
+                int(window_seconds * 1000),
+                secrets.token_hex(12),
+            )
+        except RedisError:
+            logger.exception("shared_rate_limit_store_failed bucket=%s", bucket)
+            raise HTTPException(
+                status_code=503,
+                detail="Jane's request protection is temporarily unavailable. Try again shortly.",
+            )
+        except Exception:
+            logger.exception("shared_rate_limit_unexpected_failure bucket=%s", bucket)
+            raise HTTPException(
+                status_code=503,
+                detail="Jane's request protection is temporarily unavailable. Try again shortly.",
+            )
+        if int(allowed) != 1:
+            _rate_limit_metrics["rate_limited"] += 1
+            raise HTTPException(
+                status_code=429,
+                detail="Jane is receiving requests too quickly. Wait a moment and try again.",
+                headers={"Retry-After": str(max(1, int(retry_after)))},
+            )
+        _rate_limit_metrics[f"{bucket}_requests"] += 1
+        return
+
+    # Local fallback is suitable for development or a single-process preview.
+    # Configure REDIS_URL before using multiple instances or public production traffic.
     now = time.monotonic()
     async with _rate_limit_lock:
         user_events = _rate_limit_events.setdefault(uid, {})
@@ -407,7 +488,6 @@ async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
         events.append(now)
         _rate_limit_metrics[f"{bucket}_requests"] += 1
 
-        # Keep the in-memory limiter bounded when many accounts use the service.
         if len(_rate_limit_events) > 10000:
             stale_uids = [
                 user_id for user_id, buckets in _rate_limit_events.items()
@@ -536,6 +616,7 @@ async def admin_overview(admin_uid: str = Depends(require_admin_user)):
             active_users += 1
     return {
         "uptime_seconds": round(time.time() - started_at, 1) if started_at else None,
+        "rate_limit_backend": getattr(app.state, "rate_limit_backend", "process-local"),
         "active_accounts_last_minute": active_users,
         "chat_requests_last_minute": recent_chat,
         "tts_requests_last_minute": recent_tts,
@@ -623,6 +704,7 @@ async def health(request: Request):
         "voice": os.getenv("EDGE_TTS_VOICE", "en-US-AriaNeural"),
         "models": MODELS,
         "uptime_seconds": uptime_seconds,
+        "rate_limit_backend": getattr(request.app.state, "rate_limit_backend", "process-local"),
     }
 
 
