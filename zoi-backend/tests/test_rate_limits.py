@@ -315,6 +315,34 @@ class SharedRateLimitTests(unittest.IsolatedAsyncioTestCase):
                 await main.enforce_user_rate_limit("user-redis", "chat")
         self.assertEqual(raised.exception.status_code, 503)
 
+    async def test_configured_redis_unavailability_fails_startup_closed(self):
+        class BrokenRedis:
+            closed = False
+
+            async def ping(self):
+                raise RuntimeError("redis unavailable")
+
+            async def aclose(self):
+                self.closed = True
+
+        class FakeHttpClient:
+            closed = False
+
+            async def aclose(self):
+                self.closed = True
+
+        broken_redis = BrokenRedis()
+        fake_http = FakeHttpClient()
+        with patch.dict("os.environ", {"REDIS_URL": "redis://private-test"}):
+            with patch("app.main.redis.from_url", return_value=broken_redis):
+                with patch("app.main.httpx.AsyncClient", return_value=fake_http):
+                    with self.assertRaises(RuntimeError):
+                        async with main.lifespan(main.app):
+                            self.fail("Startup must not continue without its configured shared limiter.")
+        self.assertTrue(broken_redis.closed)
+        self.assertTrue(fake_http.closed)
+
+
     async def test_redis_overview_returns_shared_recent_metrics(self):
         class FakeRedis:
             async def eval(self, *args):
