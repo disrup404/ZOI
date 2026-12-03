@@ -45,6 +45,7 @@ GitHub Actions builds the debug APK, release APK, and Android App Bundle (AAB). 
 ## Documentation
 
 - [Administrator dashboard setup](docs/ADMIN_SETUP.md)
+- [Full device and release testing checklist](docs/TESTING_CHECKLIST.md)
 - [Release readiness](docs/RELEASE_READINESS.md)
 - [Privacy policy draft](docs/PRIVACY_POLICY_DRAFT.md)
 
