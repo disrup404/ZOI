@@ -24,6 +24,7 @@ from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
 import firebase_admin
 from firebase_admin import auth as firebase_admin_auth
+from firebase_admin import app_check as firebase_admin_app_check
 from firebase_admin import credentials as firebase_admin_credentials
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -453,6 +454,7 @@ def encode_sse_event(event: str, data: dict) -> str:
 
 async def require_firebase_user(
     authorization: str | None = Header(default=None),
+    app_check_token: str | None = Header(default=None, alias="X-Firebase-AppCheck"),
 ) -> str:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
@@ -466,12 +468,29 @@ async def require_firebase_user(
         uid = claims.get("sub")
         if not isinstance(uid, str) or not uid:
             raise ValueError("Firebase token has no user subject")
-        return uid
     except HTTPException:
         raise
     except Exception:
         logger.warning("firebase_auth_rejected")
         raise HTTPException(status_code=401, detail="Your Jane session is invalid or expired. Reopen Jane and try again.")
+
+    app_check_required = os.getenv("FIREBASE_APP_CHECK_REQUIRED", "false").strip().lower() in {"1", "true", "yes"}
+    if app_check_required:
+        if not app_check_token:
+            raise HTTPException(status_code=401, detail="This Jane build needs a valid app attestation. Update the app and try again.")
+        try:
+            admin_app = get_firebase_admin_app()
+            await asyncio.to_thread(
+                firebase_admin_app_check.verify_token,
+                app_check_token,
+                app=admin_app,
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            logger.warning("firebase_app_check_rejected uid=%s", uid)
+            raise HTTPException(status_code=401, detail="Jane could not verify this app installation.")
+    return uid
 
 
 _rate_limit_lock = asyncio.Lock()

@@ -22,6 +22,7 @@ import android.speech.tts.UtteranceProgressListener
 import org.json.JSONArray
 import org.json.JSONObject
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.android.gms.tasks.Tasks
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
@@ -449,11 +450,18 @@ class WakeWordService : Service() {
                     if (token.isNullOrBlank()) {
                         throw IOException("Open Jane once to restore the signed-in session before using wake-word commands.")
                     }
-                    chain.proceed(
-                        original.newBuilder()
-                            .header("Authorization", "Bearer $token")
-                            .build()
-                    )
+                    val appCheckToken = try {
+                        Tasks.await(FirebaseAppCheck.getInstance().getAppCheckToken(false)).token
+                    } catch (error: Exception) {
+                        android.util.Log.w("JaneAppCheck", "wake_word_app_check_token_fetch_failed")
+                        null
+                    }
+                    val authenticatedBuilder = original.newBuilder()
+                        .header("Authorization", "Bearer $token")
+                    if (!appCheckToken.isNullOrBlank()) {
+                        authenticatedBuilder.header("X-Firebase-AppCheck", appCheckToken)
+                    }
+                    chain.proceed(authenticatedBuilder.build())
                 }
             }
             .connectTimeout(20, TimeUnit.SECONDS)

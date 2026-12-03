@@ -135,6 +135,7 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseUser
 import java.io.IOException
@@ -2856,14 +2857,16 @@ private val httpClient: OkHttpClient = OkHttpClient.Builder()
                 Log.w("JaneAuth", "firebase_id_token_fetch_failed", error)
                 null
             }
-            val authenticatedRequest = if (!token.isNullOrBlank()) {
-                original.newBuilder()
-                    .header("Authorization", "Bearer $token")
-                    .build()
-            } else {
-                original
+            val appCheckToken = try {
+                Tasks.await(FirebaseAppCheck.getInstance().getAppCheckToken(false)).token
+            } catch (error: Exception) {
+                Log.w("JaneAppCheck", "app_check_token_fetch_failed")
+                null
             }
-            chain.proceed(authenticatedRequest)
+            val authenticatedBuilder = original.newBuilder()
+            if (!token.isNullOrBlank()) authenticatedBuilder.header("Authorization", "Bearer $token")
+            if (!appCheckToken.isNullOrBlank()) authenticatedBuilder.header("X-Firebase-AppCheck", appCheckToken)
+            chain.proceed(authenticatedBuilder.build())
         }
     }
     .connectTimeout(20, TimeUnit.SECONDS)
