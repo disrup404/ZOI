@@ -187,6 +187,11 @@ class ProtectedRouteTests(unittest.TestCase):
             response = client.post("/v1/tts/stream", json={"text": "Hello"})
         self.assertEqual(response.status_code, 401)
 
+    def test_streaming_tts_no_longer_accepts_text_in_url(self):
+        with TestClient(main.app) as client:
+            response = client.get("/v1/tts/stream", params={"text": "private speech"})
+        self.assertEqual(response.status_code, 405)
+
     def test_tts_route_rejects_missing_authentication(self):
         with TestClient(main.app) as client:
             response = client.post("/v1/tts", json={"text": "Hello"})
