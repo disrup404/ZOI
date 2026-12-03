@@ -63,12 +63,10 @@ fun JaneAccountScreen(
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
     var feedbackIsError by remember { mutableStateOf(false) }
-    var verificationRefresh by remember { mutableStateOf(0) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deletePassword by remember { mutableStateOf("") }
     var deleteError by remember { mutableStateOf("") }
     val context = LocalContext.current
-    verificationRefresh
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
         Column(
@@ -126,7 +124,6 @@ fun JaneAccountScreen(
                                     busy = true
                                     user.reload().addOnCompleteListener { task ->
                                         busy = false
-                                        verificationRefresh += 1
                                         feedback = if (task.isSuccessful && user.isEmailVerified) {
                                             "Email verified."
                                         } else if (task.isSuccessful) {
