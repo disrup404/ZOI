@@ -40,7 +40,7 @@ Never commit OpenRouter keys, Firebase service-account credentials, keystores, o
 
 ## Android build
 
-GitHub Actions builds the debug APK and an unsigned release APK. The unsigned release artifact is for build validation only, it is not ready for public distribution. A private release keystore and signed release pipeline are still required.
+GitHub Actions builds the debug APK, release APK, and Android App Bundle (AAB). Release outputs are unsigned unless all four protected signing secrets are configured. Only a signed release build is suitable for distribution.
 
 ## Documentation
 
