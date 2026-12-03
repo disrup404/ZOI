@@ -133,8 +133,8 @@ async def apply_security_headers(request: Request, call_next):
     response.headers.setdefault(
         "Content-Security-Policy",
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' https://identitytoolkit.googleapis.com; "
-        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' https://identitytoolkit.googleapis.com; "
+        "style-src 'self'; "
         "style-src-attr 'none'; "
         "connect-src 'self' https://identitytoolkit.googleapis.com; "
         "img-src 'self' data:; "
