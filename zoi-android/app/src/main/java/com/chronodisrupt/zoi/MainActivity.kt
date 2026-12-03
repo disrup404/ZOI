@@ -358,6 +358,14 @@ class MainActivity : ComponentActivity() {
                 val player = ExoPlayer.Builder(this@MainActivity)
                     .setMediaSourceFactory(DefaultMediaSourceFactory(postBodyDataSource))
                     .setLoadControl(lowLatencyLoadControl)
+                    .setAudioAttributes(
+                        androidx.media3.common.AudioAttributes.Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                            .build(),
+                        true
+                    )
+                    .setHandleAudioBecomingNoisy(true)
                     .build()
                 streamPlayer = player
                 player.addListener(object : Player.Listener {
