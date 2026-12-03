@@ -158,6 +158,20 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(overview["admin_requests_last_minute"], 1)
         self.assertEqual(overview["active_accounts_last_minute"], 0)
 
+    async def test_admin_overview_reads_shared_redis_metrics(self):
+        redis_client = AsyncMock()
+        redis_client.eval.return_value = [3, 4, 5, 6]
+        with patch.object(main, "_redis_rate_limit_client", redis_client):
+            with patch.object(main.app.state, "rate_limit_backend", "redis", create=True):
+                overview = await main.admin_overview("admin-user")
+        self.assertEqual(overview["rate_limit_backend"], "redis")
+        self.assertEqual(overview["chat_requests_last_minute"], 3)
+        self.assertEqual(overview["tts_requests_last_minute"], 4)
+        self.assertEqual(overview["admin_requests_last_minute"], 5)
+        self.assertEqual(overview["active_accounts_last_minute"], 6)
+        self.assertEqual(redis_client.eval.await_args.args[1], 4)
+
+
     async def test_chat_and_tts_use_separate_buckets(self):
         for _ in range(20):
             await main.enforce_user_rate_limit("user-a", "chat")
