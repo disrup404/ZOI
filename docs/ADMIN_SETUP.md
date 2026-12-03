@@ -16,11 +16,11 @@ The Web API key is public Firebase client configuration. It is not an administra
 Set these environment variables on the Jane Core service:
 
 - `FIREBASE_PROJECT_ID=jane-a599a`
-- `FIREBASE_APP_ID=<Android Firebase App ID from Project settings -> General -> Your apps>` (required when App Check enforcement is enabled)
 - `FIREBASE_WEB_API_KEY=<the Web app API key>`
-- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`\n- `FIREBASE_APP_ID=<the Android app ID from Firebase Project Settings>` (required when App Check enforcement is enabled)\n- `FIREBASE_APP_CHECK_REQUIRED=true` (enable only after Play Integrity is configured and valid App Check tokens are confirmed; leave `false` during initial setup)
+- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`
+- `FIREBASE_APP_ID=<Android Firebase App ID from Project settings -> General -> Your apps>` (required when App Check enforcement is enabled)
+- `FIREBASE_APP_CHECK_REQUIRED=false` initially; set to `true` only after registering the Android app and deploying a build that sends valid App Check tokens.
 - `REDIS_URL=<private Redis connection URL>` (required for shared rate limiting across multiple backend instances)
-- `FIREBASE_APP_CHECK_REQUIRED=false` initially; set to `true` only after registering the Android app and deploying a build that sends App Check tokens.
 - `CORS_ALLOWED_ORIGINS=https://your-trusted-web-origin.example` (optional, comma-separated browser origins; the default permits the Jane backend origin only)
 
 Create the service-account JSON from Firebase Console -> Project settings -> Service accounts -> Generate new private key. Keep the downloaded file private. Do not commit it to Git, upload it to the repository, or paste it into chat. The backend uses it only for Firebase Admin SDK account listing and account disable/enable operations.
