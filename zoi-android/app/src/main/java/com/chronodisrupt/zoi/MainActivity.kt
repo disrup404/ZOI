@@ -2417,7 +2417,9 @@ private fun JaneChatScreen(
                         }
                     },
                     enabled = !busy,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(48.dp).semantics {
+                        contentDescription = "Open Jane voice input"
+                    },
                     shape = CircleShape,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
