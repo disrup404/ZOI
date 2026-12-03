@@ -45,7 +45,6 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
 /**
  * User-enabled, on-device wake-word listener.
@@ -219,9 +218,12 @@ class WakeWordService : Service() {
             recorder.startRecording()
             listeningForWakeWord = true
             updateNotification("Listening locally for the Jane wake keyword")
-            recordingThread = thread(name = "JaneWakeWord") {
-                processWakeWordAudio(recorder, spotter, stream)
-            }
+            val worker = Thread(
+                { processWakeWordAudio(recorder, spotter, stream) },
+                "JaneWakeWord"
+            )
+            recordingThread = worker
+            worker.start()
         } catch (error: Exception) {
             listeningForWakeWord = false
             updateNotification("Wake-word setup failed: ${error.message ?: "unknown error"}")
