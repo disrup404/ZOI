@@ -13,6 +13,7 @@ import android.media.MediaPlayer
 import android.media.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
@@ -130,7 +131,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import com.google.firebase.auth.FirebaseAuth
@@ -170,9 +170,14 @@ private class PostBodyAudioDataSource(
             response = null
             throw IOException("TTS request failed (HTTP $statusCode): $detail")
         }
-        inputStream = opened.body?.byteStream()
-            ?: throw IOException("The TTS service returned an empty audio response.")
-        return opened.body?.contentLength() ?: C.LENGTH_UNSET
+        val audioBody = opened.body
+        if (audioBody == null) {
+            opened.close()
+            response = null
+            throw IOException("The TTS service returned an empty audio response.")
+        }
+        inputStream = audioBody.byteStream()
+        return audioBody.contentLength()
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -386,7 +391,12 @@ class MainActivity : ComponentActivity() {
                         if (streamPlayer === player) streamPlayer = null
                     }
                 })
-                player.setMediaItem(MediaItem.fromUri(streamUri))
+                player.setMediaItem(
+                    MediaItem.Builder()
+                        .setUri(streamUri)
+                        .setMimeType(MimeTypes.AUDIO_MPEG)
+                        .build()
+                )
                 player.prepare()
                 player.playWhenReady = true
             } catch (e: Exception) {
