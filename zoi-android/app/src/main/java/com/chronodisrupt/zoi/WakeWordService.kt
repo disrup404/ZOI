@@ -56,7 +56,7 @@ import kotlin.concurrent.thread
  */
 class WakeWordService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var keywordSpotter: KeywordSpotter? = null
+    @Volatile private var keywordSpotter: KeywordSpotter? = null
     @Volatile private var keywordStream: OnlineStream? = null
     @Volatile private var audioRecord: AudioRecord? = null
     @Volatile private var recordingThread: Thread? = null
@@ -266,7 +266,11 @@ class WakeWordService : Service() {
             } catch (_: Exception) {}
             recorder.release()
             if (audioRecord === recorder) audioRecord = null
-            recordingThread = null
+            if (!serviceActive && keywordSpotter === spotter) {
+                try { spotter.release() } catch (_: Exception) {}
+                keywordSpotter = null
+            }
+            if (recordingThread === Thread.currentThread()) recordingThread = null
         }
 
         if (detected && serviceActive) {
@@ -532,8 +536,17 @@ class WakeWordService : Service() {
 
     private fun stopWakeWordCapture() {
         listeningForWakeWord = false
-        try { audioRecord?.stop() } catch (_: Exception) {}
-        recordingThread?.interrupt()
+        val recorder = audioRecord
+        try { recorder?.stop() } catch (_: Exception) {}
+        val worker = recordingThread
+        worker?.interrupt()
+        if (worker != null && worker !== Thread.currentThread()) {
+            try {
+                worker.join(750)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -543,10 +556,14 @@ class WakeWordService : Service() {
         activeChatCall = null
         stopWakeWordCapture()
         stopSpeechRecognizer()
-        try { keywordStream?.release() } catch (_: Exception) {}
-        keywordStream = null
-        try { keywordSpotter?.release() } catch (_: Exception) {}
-        keywordSpotter = null
+        // If the worker outlives the bounded join, it releases its own native
+        // stream and spotter from its finally block. Do not race that cleanup.
+        if (recordingThread == null) {
+            try { keywordStream?.release() } catch (_: Exception) {}
+            keywordStream = null
+            try { keywordSpotter?.release() } catch (_: Exception) {}
+            keywordSpotter = null
+        }
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
