@@ -1508,6 +1508,10 @@ private fun JaneChatScreen(
     }
 
     fun requestAssistantVoiceInput() {
+        if (listening) onStopListening()
+        listening = false
+        if (busy) cancelPendingChat()
+        onStopSpeaking { speaking = it }
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
