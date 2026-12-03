@@ -124,42 +124,56 @@ object JaneFirebase {
 
         val credential = EmailAuthProvider.getCredential(email, password)
         user.reauthenticate(credential)
-            .addOnSuccessListener {
-                val userDocument = db.collection("users").document(user.uid)
+            .addOnSuccessListener { deleteUserDataAndAuth(user, onComplete) }
+            .addOnFailureListener { onComplete(false, it) }
+    }
 
-                fun deleteNextConversationBatch() {
-                    userDocument.collection("conversations")
-                        .limit(400)
-                        .get()
-                        .addOnSuccessListener { snapshot ->
-                            if (snapshot.isEmpty) {
-                                userDocument.delete()
+    fun deleteGuestAccount(onComplete: (Boolean, Exception?) -> Unit) {
+        val user = auth.currentUser
+        if (user == null || !user.isAnonymous) {
+            onComplete(false, IllegalStateException("A guest session is required."))
+            return
+        }
+        deleteUserDataAndAuth(user, onComplete)
+    }
+
+    private fun deleteUserDataAndAuth(
+        user: FirebaseUser,
+        onComplete: (Boolean, Exception?) -> Unit
+    ) {
+        val userDocument = db.collection("users").document(user.uid)
+
+        fun deleteNextConversationBatch() {
+            userDocument.collection("conversations")
+                .limit(400)
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    if (snapshot.isEmpty) {
+                        userDocument.delete()
+                            .addOnSuccessListener {
+                                user.delete()
                                     .addOnSuccessListener {
-                                        user.delete()
-                                            .addOnSuccessListener {
-                                                // Clear the deleted account's local cache before creating a new guest.
-                                                auth.signOut()
-                                                onComplete(true, null)
-                                            }
-                                            .addOnFailureListener { onComplete(false, it) }
+                                        // MainActivity clears local caches and creates a fresh guest.
+                                        auth.signOut()
+                                        onComplete(true, null)
                                     }
                                     .addOnFailureListener { onComplete(false, it) }
-                            } else {
-                                val batch = db.batch()
-                                snapshot.documents.forEach { document ->
-                                    batch.delete(document.reference)
-                                }
-                                batch.commit()
-                                    .addOnSuccessListener { deleteNextConversationBatch() }
-                                    .addOnFailureListener { onComplete(false, it) }
                             }
+                            .addOnFailureListener { onComplete(false, it) }
+                    } else {
+                        val batch = db.batch()
+                        snapshot.documents.forEach { document ->
+                            batch.delete(document.reference)
                         }
-                        .addOnFailureListener { onComplete(false, it) }
+                        batch.commit()
+                            .addOnSuccessListener { deleteNextConversationBatch() }
+                            .addOnFailureListener { onComplete(false, it) }
+                    }
                 }
+                .addOnFailureListener { onComplete(false, it) }
+        }
 
-                deleteNextConversationBatch()
-            }
-            .addOnFailureListener { onComplete(false, it) }
+        deleteNextConversationBatch()
     }
 
     fun saveConversation(uid: String, conversation: JaneCloudConversation) {

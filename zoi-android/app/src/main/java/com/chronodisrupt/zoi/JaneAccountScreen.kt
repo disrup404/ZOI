@@ -67,6 +67,8 @@ fun JaneAccountScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deletePassword by remember { mutableStateOf("") }
     var deleteError by remember { mutableStateOf("") }
+    var showDeleteGuestDialog by remember { mutableStateOf(false) }
+    var guestDeleteError by remember { mutableStateOf("") }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
         Column(
@@ -265,6 +267,17 @@ fun JaneAccountScreen(
                 }
             }
 
+            if (user.isAnonymous) {
+                TextButton(
+                    onClick = {
+                        guestDeleteError = ""
+                        showDeleteGuestDialog = true
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("DELETE GUEST DATA", color = Color(0xFFFF9292)) }
+            }
+
             if (feedback.isNotBlank()) {
                 Text(feedback, color = if (feedbackIsError) Color(0xFFFF9292) else Color(0xFF75C9FF), fontSize = 12.sp)
             }
@@ -325,6 +338,60 @@ fun JaneAccountScreen(
                             onClick = {
                                 showDeleteDialog = false
                                 deletePassword = ""
+                            }
+                        ) { Text("CANCEL", color = Color(0xFF75C9FF)) }
+                    },
+                    containerColor = Color(0xFF142337),
+                    titleContentColor = Color.White,
+                    textContentColor = Color(0xFF9BAABD)
+                )
+            }
+            if (showDeleteGuestDialog) {
+                AlertDialog(
+                    onDismissRequest = {
+                        if (!busy) {
+                            showDeleteGuestDialog = false
+                            guestDeleteError = ""
+                        }
+                    },
+                    title = { Text("Delete guest data?") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "This permanently deletes this guest account, its cloud conversations and profile, then clears its local conversation history. Jane will start a fresh guest session. This cannot be undone.",
+                                color = Color(0xFF9BAABD),
+                                fontSize = 13.sp
+                            )
+                            if (guestDeleteError.isNotBlank()) {
+                                Text(guestDeleteError, color = Color(0xFFFF9292), fontSize = 12.sp)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                guestDeleteError = ""
+                                JaneFirebase.deleteGuestAccount { deleted, error ->
+                                    busy = false
+                                    if (deleted) {
+                                        showDeleteGuestDialog = false
+                                        onAccountDeleted()
+                                    } else {
+                                        guestDeleteError = error?.localizedMessage
+                                            ?: "Jane couldn't delete this guest data. Try again."
+                                    }
+                                }
+                            }
+                        ) { Text(if (busy) "DELETING…" else "DELETE GUEST DATA", color = Color(0xFFFF9292)) }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                showDeleteGuestDialog = false
+                                guestDeleteError = ""
                             }
                         ) { Text("CANCEL", color = Color(0xFF75C9FF)) }
                     },

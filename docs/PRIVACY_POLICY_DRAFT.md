@@ -44,7 +44,7 @@ Information sent to these providers is subject to their own terms and privacy po
 
 Conversation history is stored locally on the device and, for the signed-in Firebase account, in that account's Firestore data. Temporary backend request counters are held in memory and reset when the backend process restarts.
 
-When a registered user chooses Delete Account, Jane reauthenticates the user, deletes the user's Firestore conversation documents and profile document, deletes the Firebase Authentication account, and starts a new guest session. Local caches associated with the deleted account are cleared. Third-party providers may retain information under their own policies.
+When a registered user chooses Delete Account, Jane reauthenticates the user, deletes the user's Firestore conversation documents and profile document, deletes the Firebase Authentication account, and starts a new guest session. Guest users can choose Delete Guest Data to delete the anonymous Firebase account and its cloud conversations and profile. In both cases, local caches associated with the deleted identity are cleared and Jane starts a fresh guest session. Third-party providers may retain information under their own policies.
 
 ## Security
 
