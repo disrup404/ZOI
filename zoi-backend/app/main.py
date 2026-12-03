@@ -350,8 +350,14 @@ _rate_limit_events: dict[str, dict[str, list[float]]] = {}
 RATE_LIMITS = {
     "chat": (20, 60.0),
     "tts": (60, 60.0),
+    "admin": (30, 60.0),
 }
-_rate_limit_metrics = {"chat_requests": 0, "tts_requests": 0, "rate_limited": 0}
+_rate_limit_metrics = {
+    "chat_requests": 0,
+    "tts_requests": 0,
+    "admin_requests": 0,
+    "rate_limited": 0,
+}
 
 
 async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
@@ -417,6 +423,7 @@ async def require_admin_user(
     uid = claims.get("sub")
     if not isinstance(uid, str) or not uid:
         raise HTTPException(status_code=401, detail="The administrator token has no user identity.")
+    await enforce_user_rate_limit(uid, "admin")
     return uid
 
 

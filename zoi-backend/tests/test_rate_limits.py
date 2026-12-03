@@ -49,6 +49,15 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         uid = await main.require_admin_user("Bearer valid-token")
         self.assertEqual(uid, "admin-user")
 
+    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "email_verified": True, "sub": "admin-user"})
+    async def test_admin_dashboard_is_rate_limited(self, _verify):
+        for _ in range(30):
+            await main.require_admin_user("Bearer valid-token")
+        with self.assertRaises(HTTPException) as raised:
+            await main.require_admin_user("Bearer valid-token")
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertIn("Retry-After", raised.exception.headers)
+
     @patch("app.main.verify_firebase_claims", return_value={"admin": True, "email_verified": False, "sub": "admin-user"})
     async def test_unverified_admin_email_is_forbidden(self, _verify):
         with self.assertRaises(HTTPException) as raised:
