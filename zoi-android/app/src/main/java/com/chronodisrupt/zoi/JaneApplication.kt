@@ -19,7 +19,12 @@ class JaneApplication : Application() {
             } else {
                 PlayIntegrityAppCheckProviderFactory.getInstance()
             }
-            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(providerFactory, true)
+            val appCheck = FirebaseAppCheck.getInstance()
+            appCheck.installAppCheckProviderFactory(providerFactory, true)
+            // Fetch the first attestation token before the first chat/TTS request.
+            appCheck.getAppCheckToken(false).addOnFailureListener {
+                Log.w("JaneAppCheck", "token_warmup_failed")
+            }
         } catch (error: Exception) {
             Log.e("JaneAppCheck", "provider_initialization_failed")
         }
