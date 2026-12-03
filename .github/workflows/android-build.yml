@@ -55,6 +55,7 @@ jobs:
         run: gradle --no-daemon assembleDebug
 
       - name: Prepare release signing key
+        id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -62,7 +63,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "No release keystore configured; this build will be unsigned."
+            echo "No persistent release keystore configured; release APK will use the temporary CI debug certificate for device testing only."
+            echo "release_signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
@@ -71,6 +73,7 @@ jobs:
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jane-release.keystore"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/jane-release.keystore" >> "$GITHUB_ENV"
+          echo "release_signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
         env:
@@ -79,7 +82,17 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon assembleRelease
 
+      - name: Verify release APK signature
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "Expected release APK not found: $APK"
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+
       - name: Build release app bundle
+        if: steps.signing.outputs.release_signed == 'true'
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -94,15 +107,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload release APK
+      - name: Upload signed release APK
+        if: steps.signing.outputs.release_signed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: jane-release-apk
-          path: zoi-android/app/build/outputs/apk/release/*.apk
+          path: zoi-android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload release app bundle
+      - name: Upload device-testing APK (temporary debug certificate)
+        if: steps.signing.outputs.release_signed != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jane-testing-apk
+          path: zoi-android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed release app bundle
+        if: steps.signing.outputs.release_signed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: jane-release-aab
