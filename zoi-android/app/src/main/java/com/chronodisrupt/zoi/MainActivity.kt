@@ -1061,7 +1061,7 @@ private fun JaneChatScreen(
         JaneFirebase.loadConversations(accountUid) { cloudConversations, error ->
             // Firestore callbacks can finish after a fast account switch. Never merge
             // another account's late response into the currently visible chat list.
-            if (auth.currentUser?.uid != accountUid) return@loadConversations
+            if (FirebaseAuth.getInstance().currentUser?.uid != accountUid) return@loadConversations
             if (error != null) {
                 Log.w("JaneFirebase", "conversation_load_failed", error)
             } else {
