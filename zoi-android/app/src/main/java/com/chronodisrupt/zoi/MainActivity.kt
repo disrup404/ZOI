@@ -1019,6 +1019,7 @@ private fun JaneChatScreen(
     var activeChatCall by remember { mutableStateOf<Call?>(null) }
     var chatRequestGeneration by remember { mutableStateOf(0) }
     var streamingMessageIndex by remember { mutableStateOf(-1) }
+    var cancelPendingChatAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val profileInitial = (authUser.displayName?.firstOrNull() ?: authUser.email?.firstOrNull() ?: if (authUser.isAnonymous) 'G' else '?').uppercaseChar()
     var voiceScreen by remember { mutableStateOf(false) }
     var lastVoiceUser by remember { mutableStateOf("") }
@@ -1174,7 +1175,7 @@ private fun JaneChatScreen(
     }
 
     fun startNewChat() {
-        cancelPendingChat()
+        cancelPendingChatAction?.invoke()
         persistCurrentChat()
         activeChatId = UUID.randomUUID().toString()
         messages.clear()
@@ -1188,7 +1189,7 @@ private fun JaneChatScreen(
     }
 
     fun openSavedChat(session: ChatSession) {
-        cancelPendingChat()
+        cancelPendingChatAction?.invoke()
         activeChatId = session.id
         messages.clear()
         messages.addAll(session.messages)
@@ -1636,6 +1637,8 @@ private fun JaneChatScreen(
             status = "SYSTEM ONLINE"
         }
     }
+
+    cancelPendingChatAction = { cancelPendingChat() }
 
     val wakeWordPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
