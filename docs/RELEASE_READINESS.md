@@ -14,6 +14,7 @@ This document tracks release preparation, separate from the functional test chec
 - [ ] Open `/admin/` over HTTPS and verify that the dashboard can list and disable/enable accounts.
 - [ ] Configure `REDIS_URL` for shared rate limiting before public multi-instance traffic; the process-local fallback is for development or a single-process preview.
 - [ ] Register the Android app with Firebase App Check / Play Integrity, configure the release signing SHA-256, set `FIREBASE_APP_ID` and `FIREBASE_SERVICE_ACCOUNT_JSON`, verify debug and release client tokens, then set `FIREBASE_APP_CHECK_REQUIRED=true` in Render before wider public traffic.
+- [ ] After App Check metrics show valid traffic, enable Firebase App Check enforcement for Cloud Firestore because the Android client writes conversation data directly.
 
 ## Android release package
 
