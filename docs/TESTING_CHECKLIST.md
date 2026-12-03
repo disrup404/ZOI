@@ -36,16 +36,19 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 
 ## 2. Voice experience and response speed
 
-**Implementation note:** Jane still waits for the model to finish generating the full text before starting speech. The speech audio itself is streamed and long replies are split into sequential chunks. This is not token-by-token model streaming; measure first-audio latency separately.
+**Implementation note:** Chat and voice-screen text now update incrementally as model tokens arrive. Device actions are still validated from the final stream event before Android executes them. Speech begins after the final model response, then the audio itself is streamed and long replies are split into sequential chunks. Model-token streaming has not yet been connected directly to TTS, so measure first-token and first-audio latency separately.
 
 - [ ] Grant microphone permission and start voice input from the microphone button.
 - [ ] Confirm the dedicated Jane Voice screen opens and shows the listening state.
 - [ ] Speak a request and confirm the recognized text is sent to Jane.
+- [ ] Confirm the assistant's text begins appearing before the full model response has finished generating.
 - [ ] Confirm Jane's spoken response plays in the Voice screen.
 - [ ] Confirm the Voice screen stays open after Jane finishes speaking.
 - [ ] Tap the microphone while Jane is speaking and confirm playback stops immediately.
 - [ ] Tap the microphone while listening and confirm listening cancels.
 - [ ] Switch from Voice to text and confirm the pending request is cancelled safely.
+- [ ] Interrupt during TTS network startup and confirm the in-flight audio HTTP call is cancelled, not left waiting for the read timeout.
+- [ ] Switch to another saved chat while a response is streaming; confirm the partial reply disappears and no tokens leak into the newly opened chat.
 - [ ] Close the Voice screen and confirm microphone/listening resources are released.
 - [ ] Test a short reply and a long reply; confirm speech plays without waiting for one large completed audio file.
 - [ ] Test a reply long enough to be split into multiple speech chunks; confirm chunks play in order without overlap or gaps.
@@ -62,10 +65,12 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Grant microphone/foreground-service permission when requested.
 - [ ] Confirm the Sherpa ONNX wake-word listener starts only after the user enables it.
 - [ ] Confirm the listener stops when disabled and does not compete with foreground microphone input.
+- [ ] Stop wake-word listening from its notification, return to Jane, and confirm the Voice Activation toggle updates to Off.
 - [ ] Test wake-word detection with the screen on and after returning from another app.
 - [ ] Test the floating robot overlay enable/disable flow.
 - [ ] Confirm the overlay can be moved and does not block important Android controls.
 - [ ] Confirm disabling the overlay stops its foreground service.
+- [ ] Stop the overlay service outside Jane, return to the app, and confirm its toggle reflects the actual service state.
 - [ ] Set Jane as the Android default assistant through system settings.
 - [ ] Invoke Jane through the system assistant gesture/button and confirm it opens the Voice screen directly.
 - [ ] Confirm microphone permission is requested cleanly on first assistant invocation.
@@ -104,6 +109,7 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Sign out to a new guest session and confirm the registered account's cloud history remains saved.
 - [ ] Sign in to the registered account again and confirm its cloud conversations restore.
 - [ ] Sign in to a different account and confirm the previous account's local conversations are not exposed.
+- [ ] During account switching, confirm the old account's chat list is not briefly shown and new messages are blocked until local history ownership is resolved.
 - [ ] Sign out of the second account and verify the correct guest/account cache is restored.
 - [ ] Trigger password reset and confirm Firebase sends the reset email.
 - [ ] Enter an incorrect password and confirm sign-in fails without switching account state.
