@@ -14,7 +14,7 @@ Jane processes information needed to provide its assistant features:
 - Voice input transcribed by the Android speech-recognition service. The recognized text is sent to Jane Core when the user submits it.
 - Text selected by the user for file reading, and screenshots the user explicitly shares with Jane.
 - Recent notification content only when the user enables notification sharing and grants Android notification access.
-- Technical request information required to operate the backend, including authenticated account identity and temporary in-memory request counters used for rate limiting. Administrator dashboard access is also counted for operational security; the counters are not a persistent user activity history.
+- Technical request information required to operate the backend, including authenticated account identity and short-lived request timestamps used for rate limiting. When Redis is configured, per-account request timestamps are stored in the configured Redis service and expire with the rate-limit window; otherwise they are held in backend memory. Administrator dashboard requests are counted separately for operational security. These records are not a conversation history or a persistent activity profile.
 
 ## How information is used
 
@@ -24,7 +24,7 @@ Information is used to answer requests, perform user-approved device actions, ma
 
 Jane currently relies on:
 - Firebase Authentication and Cloud Firestore for account identity and cloud conversation storage.
-- Render to host Jane Core.
+- Render to host Jane Core.\n- A Redis service may be used for short-lived, shared rate-limit timestamps when configured by the operator.
 - OpenRouter to route AI requests to the configured language model.
 - Microsoft's Edge Read Aloud service through the Edge TTS library to generate spoken replies.
 - The Android device's configured speech-recognition provider for voice transcription.

@@ -17,7 +17,7 @@ Set these environment variables on the Jane Core service:
 
 - `FIREBASE_PROJECT_ID=jane-a599a`
 - `FIREBASE_WEB_API_KEY=<the Web app API key>`
-- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`\n- `REDIS_URL=<private Redis connection URL>` (required for shared rate limiting across multiple backend instances)
+- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`\n- `REDIS_URL=<private Redis connection URL>` (required for shared rate limiting across multiple backend instances)\n- `CORS_ALLOWED_ORIGINS=https://your-trusted-web-origin.example` (optional, comma-separated browser origins; the default permits the Jane backend origin only)
 
 Create the service-account JSON from Firebase Console -> Project settings -> Service accounts -> Generate new private key. Keep the downloaded file private. Do not commit it to Git, upload it to the repository, or paste it into chat. The backend uses it only for Firebase Admin SDK account listing and account disable/enable operations.
 
