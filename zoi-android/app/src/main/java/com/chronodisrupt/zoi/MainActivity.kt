@@ -1055,15 +1055,21 @@ private fun JaneChatScreen(
             )
         }
         preferences.edit().putString("chat_sessions", stored.toString()).apply()
-        JaneFirebase.saveConversation(
-            authUser.uid,
-            JaneCloudConversation(
-                id = session.id,
-                title = session.title,
-                messages = session.messages.map { JaneCloudMessage(it.role, it.content) },
-                updatedAt = session.updatedAt
+        // Never write local history to whichever account happens to be active
+        // until the account-switch effect has assigned ownership to that UID.
+        if (preferences.getString("chat_owner_uid", null) == authUser.uid) {
+            JaneFirebase.saveConversation(
+                authUser.uid,
+                JaneCloudConversation(
+                    id = session.id,
+                    title = session.title,
+                    messages = session.messages.map { JaneCloudMessage(it.role, it.content) },
+                    updatedAt = session.updatedAt
+                )
             )
-        )
+        } else {
+            Log.i("JaneFirebase", "conversation_save_skipped_until_account_ownership_is_ready")
+        }
     }
 
     LaunchedEffect(authUser.uid) {
@@ -1412,6 +1418,10 @@ private fun JaneChatScreen(
     fun sendText(rawText: String) {
         val text = rawText.trim()
         if (text.isEmpty() || busy) return
+        if (preferences.getString("chat_owner_uid", null) != authUser.uid) {
+            errorText = "Jane is still securing this account's conversation history. Try again in a moment."
+            return
+        }
         if (pendingTaskActions.isNotEmpty()) {
             errorText = "Finish the current task plan or stop it before starting another."
             return
