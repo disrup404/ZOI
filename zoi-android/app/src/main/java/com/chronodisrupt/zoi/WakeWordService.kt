@@ -108,6 +108,7 @@ class WakeWordService : Service() {
     private fun openJanePendingIntent(): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(MainActivity.EXTRA_LAUNCHED_AS_ASSISTANT, true)
         }
         return PendingIntent.getActivity(
             this,
