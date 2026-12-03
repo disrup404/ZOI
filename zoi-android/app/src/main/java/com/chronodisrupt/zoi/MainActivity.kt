@@ -194,11 +194,12 @@ class MainActivity : ComponentActivity() {
         // Wake the Render backend while the user is opening Jane, rather than
         // making the first chat message pay the cold-start cost.
         warmBackend()
+        val launchedAsAssistant = intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false)
         setContent {
             val assistantLaunchCount by assistantLaunchRequests.collectAsState()
             MaterialTheme {
                 JaneAppRoot(
-                    startVoiceInput = intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false),
+                    startVoiceInput = launchedAsAssistant,
                     assistantLaunchCount = assistantLaunchCount,
                     onSpeak = { text, stateChanged -> speak(text, stateChanged) },
                     onListen = { onText, onError -> startListening(onText, onError) },
