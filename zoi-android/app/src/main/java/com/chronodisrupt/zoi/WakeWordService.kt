@@ -21,6 +21,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import org.json.JSONArray
 import org.json.JSONObject
+import com.google.firebase.auth.FirebaseAuth
+import com.google.android.gms.tasks.Tasks
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -412,6 +414,27 @@ class WakeWordService : Service() {
         private const val API_BASE_URL = "https://zoi-core.onrender.com"
 
         private val httpClient: OkHttpClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val original = chain.request()
+                if (original.url.encodedPath != "/v1/chat") {
+                    chain.proceed(original)
+                } else {
+                    val user = FirebaseAuth.getInstance().currentUser
+                    val token = try {
+                        user?.let { Tasks.await(it.getIdToken(false)).token }
+                    } catch (error: Exception) {
+                        throw IOException("Jane could not refresh the signed-in session.", error)
+                    }
+                    if (token.isNullOrBlank()) {
+                        throw IOException("Open Jane once to restore the signed-in session before using wake-word commands.")
+                    }
+                    chain.proceed(
+                        original.newBuilder()
+                            .header("Authorization", "Bearer $token")
+                            .build()
+                    )
+                }
+            }
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
