@@ -455,13 +455,29 @@ class FirebaseAppCheckTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.status_code, 401)
 
     @patch("app.main.verify_firebase_claims", return_value={"sub": "app-user"})
-    @patch("app.main.firebase_admin_app_check.verify_token", return_value={"app_id": "jane-app"})
+    @patch("app.main.firebase_admin_app_check.verify_token", return_value={"app_id": "jane-android-app"})
     @patch("app.main.get_firebase_admin_app", return_value=object())
-    async def test_required_app_check_accepts_valid_token(self, _admin, verify_app, _verify_user):
-        with patch.dict("os.environ", {"FIREBASE_APP_CHECK_REQUIRED": "true"}):
+    async def test_required_app_check_accepts_only_the_configured_android_app(self, _admin, verify_app, _verify_user):
+        with patch.dict("os.environ", {"FIREBASE_APP_CHECK_REQUIRED": "true", "FIREBASE_APP_ID": "jane-android-app"}):
             uid = await main.require_firebase_user("Bearer valid-token", "valid-app-token")
         self.assertEqual(uid, "app-user")
         verify_app.assert_called_once()
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "app-user"})
+    @patch("app.main.firebase_admin_app_check.verify_token", return_value={"app_id": "another-firebase-app"})
+    @patch("app.main.get_firebase_admin_app", return_value=object())
+    async def test_required_app_check_rejects_a_different_registered_app(self, _admin, _verify_app, _verify_user):
+        with patch.dict("os.environ", {"FIREBASE_APP_CHECK_REQUIRED": "true", "FIREBASE_APP_ID": "jane-android-app"}):
+            with self.assertRaises(HTTPException) as raised:
+                await main.require_firebase_user("Bearer valid-token", "valid-app-token")
+        self.assertEqual(raised.exception.status_code, 401)
+
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "app-user"})
+    async def test_required_app_check_fails_closed_without_expected_app_id(self, _verify_user):
+        with patch.dict("os.environ", {"FIREBASE_APP_CHECK_REQUIRED": "true", "FIREBASE_APP_ID": ""}):
+            with self.assertRaises(HTTPException) as raised:
+                await main.require_firebase_user("Bearer valid-token", "valid-app-token")
+        self.assertEqual(raised.exception.status_code, 503)
+
 
 
 class ChatStreamingTests(unittest.IsolatedAsyncioTestCase):

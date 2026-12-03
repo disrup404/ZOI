@@ -83,6 +83,20 @@ async def lifespan(app: FastAPI):
         timeout=httpx.Timeout(75.0, connect=15.0),
         limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
     )
+    app_check_required = os.getenv("FIREBASE_APP_CHECK_REQUIRED", "false").strip().lower() in {"1", "true", "yes"}
+    if app_check_required:
+        if not os.getenv("FIREBASE_APP_ID", "").strip():
+            await app.state.http_client.aclose()
+            raise RuntimeError("FIREBASE_APP_ID must be set when App Check enforcement is enabled.")
+        if not os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip():
+            await app.state.http_client.aclose()
+            raise RuntimeError("FIREBASE_SERVICE_ACCOUNT_JSON must be set when App Check enforcement is enabled.")
+        try:
+            get_firebase_admin_app()
+        except Exception as error:
+            await app.state.http_client.aclose()
+            raise RuntimeError("Firebase Admin must initialize successfully before App Check enforcement.") from error
+    app.state.app_check_required = app_check_required
     redis_url = os.getenv("REDIS_URL", "").strip()
     if redis_url:
         redis_client = redis.from_url(
@@ -479,13 +493,19 @@ async def require_firebase_user(
         if not isinstance(app_check_token, str) or not app_check_token.strip():
             raise HTTPException(status_code=401, detail="This Jane build needs a valid app attestation. Update the app and try again.")
         app_check_token = app_check_token.strip()
+        expected_app_id = os.getenv("FIREBASE_APP_ID", "").strip()
+        if not expected_app_id:
+            raise HTTPException(status_code=503, detail="App Check enforcement is missing its configured Firebase Android App ID.")
         try:
             admin_app = get_firebase_admin_app()
-            await asyncio.to_thread(
+            verified_app_check = await asyncio.to_thread(
                 firebase_admin_app_check.verify_token,
                 app_check_token,
                 app=admin_app,
             )
+            verified_app_id = verified_app_check.get("app_id") or verified_app_check.get("sub")
+            if verified_app_id != expected_app_id:
+                raise ValueError("App Check token belongs to a different Firebase app.")
         except HTTPException:
             raise
         except Exception:
@@ -747,6 +767,8 @@ async def admin_overview(admin_uid: str = Depends(require_admin_user)):
     return {
         "uptime_seconds": round(time.time() - started_at, 1) if started_at else None,
         "rate_limit_backend": getattr(app.state, "rate_limit_backend", "process-local"),
+        "app_check_required": getattr(app.state, "app_check_required", False),
+        "app_check_app_id_configured": bool(os.getenv("FIREBASE_APP_ID", "").strip()),
         "active_accounts_last_minute": active_users,
         "chat_requests_last_minute": recent_chat,
         "tts_requests_last_minute": recent_tts,
@@ -834,6 +856,7 @@ async def health(request: Request):
         "models": MODELS,
         "uptime_seconds": uptime_seconds,
         "rate_limit_backend": getattr(request.app.state, "rate_limit_backend", "process-local"),
+        "app_check_required": getattr(request.app.state, "app_check_required", False),
     }
 
 

@@ -17,7 +17,7 @@ Set these environment variables on the Jane Core service:
 
 - `FIREBASE_PROJECT_ID=jane-a599a`
 - `FIREBASE_WEB_API_KEY=<the Web app API key>`
-- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`
+- `FIREBASE_SERVICE_ACCOUNT_JSON=<the complete service-account JSON on one line>`\n- `FIREBASE_APP_ID=<the Android app ID from Firebase Project Settings>` (required when App Check enforcement is enabled)\n- `FIREBASE_APP_CHECK_REQUIRED=true` (enable only after Play Integrity is configured and valid App Check tokens are confirmed; leave `false` during initial setup)
 - `REDIS_URL=<private Redis connection URL>` (required for shared rate limiting across multiple backend instances)
 - `FIREBASE_APP_CHECK_REQUIRED=false` initially; set to `true` only after registering the Android app and deploying a build that sends App Check tokens.
 - `CORS_ALLOWED_ORIGINS=https://your-trusted-web-origin.example` (optional, comma-separated browser origins; the default permits the Jane backend origin only)
@@ -55,7 +55,7 @@ To revoke administrator access:
 python scripts/set_admin_claim.py FIREBASE_USER_UID --revoke
 ```
 
-The user must sign out and sign in again after a claim change so Firebase issues a refreshed ID token. The administrator account must have a verified email address before the dashboard accepts its token. The claim script refuses to grant admin access to an account whose email is not verified.
+The user must sign out and sign in again after a claim change so Firebase issues a refreshed ID token. The administrator account must have a verified email address before the dashboard accepts its token. The claim script refuses to grant admin access to an account whose email is not verified. App Check enforcement also requires the Android app ID and Firebase Admin service-account credentials; the backend rejects valid tokens issued to a different Firebase app.
 
 ## 5. Open the dashboard
 
