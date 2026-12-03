@@ -148,6 +148,17 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("<style>", response.text)
         self.assertNotIn("<script>", response.text)
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+
+    def test_admin_dashboard_assets_are_served(self):
+        with TestClient(main.app) as client:
+            css = client.get("/admin/styles.css")
+            js = client.get("/admin/app.js")
+        self.assertEqual(css.status_code, 200)
+        self.assertIn("text/css", css.headers.get("Content-Type", ""))
+        self.assertIn(".users-actions", css.text)
+        self.assertEqual(js.status_code, 200)
+        self.assertIn("javascript", js.headers.get("Content-Type", ""))
+        self.assertIn("identitytoolkit.googleapis.com", js.text)
         self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
         self.assertEqual(response.headers.get("Permissions-Policy"), "camera=(), microphone=(), geolocation=()")
         self.assertEqual(response.headers.get("X-Permitted-Cross-Domain-Policies"), "none")
