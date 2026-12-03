@@ -33,9 +33,6 @@ import kotlin.random.Random
  * and never reads the screen or records audio from this service.
  */
 class FloatingRobotService : Service() {
-    companion object {
-        @Volatile var isRunning: Boolean = false
-    }
     private lateinit var windowManager: WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private var robotView: FloatingRobotView? = null
@@ -195,6 +192,7 @@ class FloatingRobotService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        @Volatile var isRunning: Boolean = false
         const val ACTION_STOP = "com.chronodisrupt.zoi.action.STOP_FLOATING_ROBOT"
         private const val CHANNEL_ID = "zoi_floating_companion"
         private const val NOTIFICATION_ID = 2401

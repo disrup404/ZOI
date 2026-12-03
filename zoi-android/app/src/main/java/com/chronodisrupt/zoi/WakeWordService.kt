@@ -49,9 +49,6 @@ import kotlin.concurrent.thread
  * send its transcript to Jane Core.
  */
 class WakeWordService : Service() {
-    companion object {
-        @Volatile var isRunning: Boolean = false
-    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var keywordSpotter: KeywordSpotter? = null
     @Volatile private var keywordStream: OnlineStream? = null
@@ -429,6 +426,7 @@ class WakeWordService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        @Volatile var isRunning: Boolean = false
         const val ACTION_STOP = "com.chronodisrupt.zoi.action.STOP_WAKE_WORD"
         private const val CHANNEL_ID = "zoi_wake_word"
         private const val NOTIFICATION_ID = 2402
