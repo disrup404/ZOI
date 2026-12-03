@@ -14,3 +14,9 @@ services:
         value: openrouter/auto
       - key: EDGE_TTS_VOICE
         value: en-US-AriaNeural
+      - key: FIREBASE_PROJECT_ID
+        value: jane-a599a
+      - key: FIREBASE_WEB_API_KEY
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
