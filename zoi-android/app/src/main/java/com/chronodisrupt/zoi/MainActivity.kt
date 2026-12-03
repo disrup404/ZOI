@@ -636,7 +636,7 @@ private fun JaneAppRoot(
         }
     } else if (introCompleted) {
         androidx.compose.runtime.key(authUser!!.uid) {
-        JaneChatScreen(
+            JaneChatScreen(
             startVoiceInput = startVoiceInput && assistantLaunchReady && !assistantLaunchConsumed,
             onSpeak = onSpeak,
             onListen = onListen,
@@ -658,7 +658,7 @@ private fun JaneAppRoot(
                     }
                 }
             }
-        )
+            )
         }
     } else {
         JaneWelcomeScreen(
