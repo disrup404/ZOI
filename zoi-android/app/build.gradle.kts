@@ -54,7 +54,8 @@ android {
             isShrinkResources = false
             // A CI build without the persistent release keystore must still be
             // installable for device testing. The debug certificate is temporary
-            // and must never be used for Play Store distribution.
+            // and must never be used for Play Store distribution. CI publishes
+            // this fallback only as jane-testing-apk, never as a release artifact.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
