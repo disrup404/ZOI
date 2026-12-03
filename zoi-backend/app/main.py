@@ -510,6 +510,7 @@ async def admin_overview(admin_uid: str = Depends(require_admin_user)):
         "tts_requests_last_minute": recent_tts,
         "chat_requests_since_restart": _rate_limit_metrics["chat_requests"],
         "tts_requests_since_restart": _rate_limit_metrics["tts_requests"],
+        "admin_requests_since_restart": _rate_limit_metrics["admin_requests"],
         "rate_limited_since_restart": _rate_limit_metrics["rate_limited"],
         "ai_provider_configured": bool(os.getenv("OPENROUTER_API_KEY")),
         "models": MODELS,
