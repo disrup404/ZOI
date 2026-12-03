@@ -9,7 +9,7 @@ services:
     plan: free
     envVars:
       - key: PYTHON_VERSION
-        value: "3.12.11"
+        value: "3.12.16"
       - key: OPENROUTER_API_KEY
         sync: false
       - key: OPENROUTER_MODEL
