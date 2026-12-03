@@ -13,6 +13,12 @@ on:
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
+# Only the newest push to a branch needs a full Android and backend build.
+# Older runs are cancelled to avoid a queue of stale builds.
+concurrency:
+  group: jane-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
