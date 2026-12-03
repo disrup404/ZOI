@@ -483,6 +483,23 @@ class FirebaseAppCheckTests(unittest.IsolatedAsyncioTestCase):
                 await main.require_firebase_user("Bearer valid-token", "valid-app-token")
         self.assertEqual(raised.exception.status_code, 503)
 
+    @patch("app.main.get_firebase_admin_app", return_value=object())
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "app-user"})
+    def test_chat_route_rejects_missing_app_check_when_enforced(self, _verify_user, _admin_app):
+        with patch.dict("os.environ", {
+            "FIREBASE_APP_CHECK_REQUIRED": "true",
+            "FIREBASE_APP_ID": "jane-android-app",
+            "FIREBASE_SERVICE_ACCOUNT_JSON": "{}",
+        }):
+            with TestClient(main.app) as client:
+                response = client.post(
+                    "/v1/chat",
+                    headers={"Authorization": "Bearer valid-token"},
+                    json={"message": "Hello"},
+                )
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("attestation", response.json()["detail"].lower())
+
 
 
 class ChatStreamingTests(unittest.IsolatedAsyncioTestCase):
