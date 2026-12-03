@@ -129,7 +129,7 @@ async def apply_security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    # The admin dashboard is self-hosted and uses inline CSS/JS. Its only
+    # The admin dashboard loads same-origin CSS and JavaScript. Its only
     # cross-origin request is Firebase Identity Toolkit password sign-in.
     response.headers.setdefault(
         "Content-Security-Policy",
