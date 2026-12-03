@@ -646,8 +646,8 @@ private fun JaneAppRoot(
                 }
             }
         )
-
-        }    } else {
+        }
+    } else {
         JaneWelcomeScreen(
             onContinue = {
                 preferences.edit().putBoolean("intro_completed", true).apply()
