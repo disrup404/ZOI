@@ -23,7 +23,7 @@ Set these environment variables on the Jane Core service:
 - `REDIS_URL=<private Redis connection URL>` (required for shared rate limiting across multiple backend instances)
 - `CORS_ALLOWED_ORIGINS=https://your-trusted-web-origin.example` (optional, comma-separated browser origins; the default permits the Jane backend origin only)
 
-Create the service-account JSON from Firebase Console -> Project settings -> Service accounts -> Generate new private key. Keep the downloaded file private. Do not commit it to Git, upload it to the repository, or paste it into chat. The backend uses it only for Firebase Admin SDK account listing and account disable/enable operations.
+Create the service-account JSON from Firebase Console -> Project settings -> Service accounts -> Generate new private key. Keep the downloaded file private. Do not commit it to Git, upload it to the repository, or paste it into chat. The backend uses it for token-revocation checks, App Check token verification when enabled, and administrator account operations.
 
 After setting the variables, redeploy Jane Core. Keep `FIREBASE_APP_CHECK_REQUIRED=false` until the updated Android build has been installed and App Check tokens are verified in backend logs.
 
@@ -31,7 +31,7 @@ After setting the variables, redeploy Jane Core. Keep `FIREBASE_APP_CHECK_REQUIR
 
 1. In Firebase Console, open Security -> App Check and register the Android app package `com.chronodisrupt.zoi` with the Play Integrity provider. Copy its Firebase App ID from Project settings -> General -> Your apps.
 2. Link the Google Play Console app to the same Google Cloud project and enable the Play Integrity API.
-3. Register the SHA-256 fingerprint for the release signing certificate. Register the debug signing fingerprint separately if you test release-like builds outside Play.
+3. Register the SHA-256 fingerprint(s) for the signing certificate used by the installed build. For Play-distributed releases, use the Play App Signing certificate fingerprint; register the debug signing fingerprint separately for debug builds.
 4. Debug APKs use Firebase's debug App Check provider. Install a debug build, copy the debug token from Logcat, and register it under the app's App Check debug tokens. Treat that token as a secret and never ship it.
 5. Release APKs use Play Integrity. Install the release-signed app through the intended distribution channel and verify that valid App Check tokens reach Jane Core.
 6. Only after the updated client is deployed and verified, set `FIREBASE_APP_ID` to that exact Android Firebase App ID and `FIREBASE_APP_CHECK_REQUIRED=true` on Render, then redeploy the backend.
