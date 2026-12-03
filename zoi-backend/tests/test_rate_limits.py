@@ -28,18 +28,34 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         await main.enforce_user_rate_limit("user-b", "chat")
 
 
-    @patch("app.main.id_token.verify_firebase_token", return_value={"admin": True, "sub": "admin-user"})
+    async def test_chat_auth_requires_bearer_token(self):
+        with self.assertRaises(HTTPException) as raised:
+            await main.require_firebase_user(None)
+        self.assertEqual(raised.exception.status_code, 401)
+
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "account-123"})
+    async def test_chat_auth_returns_authenticated_uid(self, _verify):
+        uid = await main.require_firebase_user("Bearer valid-token")
+        self.assertEqual(uid, "account-123")
+
+    @patch("app.main.verify_firebase_claims", side_effect=ValueError("bad token"))
+    async def test_chat_auth_rejects_invalid_token(self, _verify):
+        with self.assertRaises(HTTPException) as raised:
+            await main.require_firebase_user("Bearer invalid-token")
+        self.assertEqual(raised.exception.status_code, 401)
+
+    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "sub": "admin-user"})
     async def test_admin_claim_allows_dashboard_access(self, _verify):
         uid = await main.require_admin_user("Bearer valid-token")
         self.assertEqual(uid, "admin-user")
 
-    @patch("app.main.id_token.verify_firebase_token", return_value={"sub": "ordinary-user"})
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "ordinary-user"})
     async def test_missing_admin_claim_is_forbidden(self, _verify):
         with self.assertRaises(HTTPException) as raised:
             await main.require_admin_user("Bearer valid-token")
         self.assertEqual(raised.exception.status_code, 403)
 
-    @patch("app.main.id_token.verify_firebase_token", side_effect=ValueError("bad token"))
+    @patch("app.main.verify_firebase_claims", side_effect=ValueError("bad token"))
     async def test_invalid_admin_token_is_unauthorized(self, _verify):
         with self.assertRaises(HTTPException) as raised:
             await main.require_admin_user("Bearer invalid-token")
