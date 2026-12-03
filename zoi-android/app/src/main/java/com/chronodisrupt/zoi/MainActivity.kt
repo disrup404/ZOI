@@ -679,8 +679,12 @@ class MainActivity : ComponentActivity() {
         pendingSpeechChunks.clear()
         bufferedSpeechCall?.cancel()
         bufferedSpeechCall = null
+        cancelSpeechPrefetch()
         onPlaybackStateChanged(false)
         releaseCurrentPlayer()
+        prefetchedPlaybackFile?.delete()
+        prefetchedPlaybackFile = null
+        prefetchedPlaybackText = null
     }
 
     private fun cancelListening() {
