@@ -17,7 +17,8 @@ This document tracks release preparation, separate from the functional test chec
 ## Android release package
 
 - [ ] Create and securely back up a release signing keystore.
-- [ ] Add signing secrets to the release build pipeline. Never commit the keystore or passwords.
+- [ ] Add these GitHub Actions repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+- [ ] Never commit the keystore or passwords. CI builds an unsigned release APK when signing secrets are absent, and a signed APK when all four are configured.
 - [ ] Verify the current Google Play target API requirement at submission time.
 - [ ] Set the final package name, version code, and version name.
 - [ ] Build and install a signed release APK/AAB, not only the debug artifact.
