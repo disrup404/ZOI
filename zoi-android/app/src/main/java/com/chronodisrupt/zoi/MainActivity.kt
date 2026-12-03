@@ -1873,7 +1873,7 @@ private fun JaneChatScreen(
                     if (chatSessions.isEmpty()) {
                         Text("Your conversations will appear here.", modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Color(0xFF8294AA), fontSize = 11.sp)
                     } else {
-                        chatSessions.take(12).forEach { session ->
+                        chatSessions.forEach { session ->
                             NavigationDrawerItem(
                                 label = { Text(session.title, maxLines = 1) },
                                 selected = activeChatId == session.id && !showHome,
