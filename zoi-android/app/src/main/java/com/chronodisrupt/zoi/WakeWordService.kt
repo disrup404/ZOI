@@ -1,6 +1,12 @@
 package com.chronodisrupt.zoi
 
 import android.app.Notification
+import android.app.ActivityManager
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.Settings
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -350,6 +356,9 @@ class WakeWordService : Service() {
         val payload = JSONObject()
             .put("message", message)
             .put("history", JSONArray())
+            .put("mode", "chat")
+            .put("device_local_datetime", java.time.ZonedDateTime.now().toString())
+            .put("device_timezone", java.time.ZoneId.systemDefault().id)
         val body = payload.toString().toRequestBody(
             "application/json; charset=utf-8".toMediaType()
         )
@@ -370,9 +379,25 @@ class WakeWordService : Service() {
                 response.close()
                 mainHandler.post {
                     if (!serviceActive) return@post
-                    val reply = if (response.isSuccessful) {
-                        try { JSONObject(responseBody).optString("reply") } catch (_: Exception) { "" }
-                    } else ""
+                    if (!response.isSuccessful) {
+                        speakAndResume("I couldn't get a response just now. Say the word Jane to try again.")
+                        return@post
+                    }
+                    val responseJson = try { JSONObject(responseBody) } catch (_: Exception) { null }
+                    if (responseJson == null) {
+                        speakAndResume("Jane returned an unreadable response. Open Jane and try again.")
+                        return@post
+                    }
+                    val actions = responseJson.optJSONArray("actions")
+                    val legacyAction = responseJson.optJSONObject("action")
+                    val reply = when {
+                        actions != null && actions.length() > 1 ->
+                            "I prepared a multi-step plan. Open Jane to review it before I start."
+                        actions != null && actions.length() == 1 ->
+                            executeWakeWordAction(actions.optJSONObject(0) ?: JSONObject())
+                        legacyAction != null -> executeWakeWordAction(legacyAction)
+                        else -> responseJson.optString("reply")
+                    }
                     if (reply.isBlank()) {
                         speakAndResume("I couldn't get a response just now. Say the word Jane to try again.")
                     } else {
@@ -381,6 +406,116 @@ class WakeWordService : Service() {
                 }
             }
         })
+    }
+
+    private fun canLaunchActivityFromBackground(): Boolean {
+        val processInfo = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(processInfo)
+        return processInfo.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ||
+            Settings.canDrawOverlays(this)
+    }
+
+    private fun launchWakeWordActivity(intent: Intent, successMessage: String): String {
+        if (!canLaunchActivityFromBackground()) {
+            return "Android is preventing Jane from opening another app in the background. Open Jane or enable its floating overlay, then try again."
+        }
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            successMessage
+        } catch (_: Exception) {
+            "Android blocked that app launch. Open Jane and try the request there."
+        }
+    }
+
+    private fun executeWakeWordAction(action: JSONObject): String {
+        val args = action.optJSONObject("arguments") ?: JSONObject()
+        return when (action.optString("name")) {
+            "set_alarm" -> {
+                val hour = args.optInt("hour", -1)
+                val minute = args.optInt("minute", -1)
+                if (hour !in 0..23 || minute !in 0..59) {
+                    "I couldn't use that alarm time. Tell me the time again."
+                } else {
+                    launchWakeWordActivity(
+                        Intent(AlarmClock.ACTION_SET_ALARM)
+                            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Jane alarm"))
+                            .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
+                        "Opening Clock to set the alarm. Confirm it there; I won't claim it is saved yet."
+                    )
+                }
+            }
+            "set_timer" -> {
+                val seconds = args.optInt("seconds", -1)
+                if (seconds !in 1..86400) {
+                    "That timer duration isn't valid. Try a duration between one second and 24 hours."
+                } else {
+                    launchWakeWordActivity(
+                        Intent(AlarmClock.ACTION_SET_TIMER)
+                            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", ""))
+                            .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
+                        "Opening Clock to set a $seconds-second timer. Confirm it there."
+                    )
+                }
+            }
+            "open_app" -> {
+                val appName = args.optString("app_name").trim()
+                if (appName.isBlank()) {
+                    "Tell me which app to open."
+                } else {
+                    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val matches = packageManager.queryIntentActivities(launcherIntent, 0)
+                        .filter { it.loadLabel(packageManager).toString().contains(appName, ignoreCase = true) }
+                    when {
+                        matches.isEmpty() -> "I couldn't find an installed app called $appName."
+                        matches.size > 1 -> "I found several apps matching $appName. Open Jane and choose the one you meant."
+                        else -> {
+                            val packageName = matches.first().activityInfo.packageName
+                            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                            if (launchIntent == null) {
+                                "Android didn't provide a launch action for $appName."
+                            } else {
+                                launchWakeWordActivity(launchIntent, "Opening $appName.")
+                            }
+                        }
+                    }
+                }
+            }
+            "open_contacts" -> launchWakeWordActivity(
+                Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI),
+                "Opening your contacts."
+            )
+            "compose_sms" -> {
+                val number = args.optString("phone_number").trim()
+                val message = args.optString("message").trim()
+                if (number.length < 3 || message.isBlank()) {
+                    "I need a valid number and message before opening the text composer."
+                } else {
+                    launchWakeWordActivity(
+                        Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(number)}"))
+                            .putExtra("sms_body", message),
+                        "Opening a text draft. Review it before sending."
+                    )
+                }
+            }
+            "compose_whatsapp" -> {
+                val number = args.optString("phone_number").filter(Char::isDigit)
+                val message = args.optString("message").trim()
+                if (number.length < 7 || message.isBlank()) {
+                    "I need a valid phone number and message before opening WhatsApp."
+                } else {
+                    val uri = Uri.parse("https://wa.me/$number?text=${Uri.encode(message)}")
+                    launchWakeWordActivity(
+                        Intent(Intent.ACTION_VIEW, uri),
+                        "Opening a WhatsApp draft. You decide whether to send it."
+                    )
+                }
+            }
+            else -> "I can answer that here, but open Jane to complete this phone action safely."
+        }
     }
 
     private fun speakAndResume(message: String) {
