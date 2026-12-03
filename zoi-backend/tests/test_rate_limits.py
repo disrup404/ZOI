@@ -78,6 +78,34 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
             await main.require_firebase_user("Bearer invalid-token")
         self.assertEqual(raised.exception.status_code, 401)
 
+    @patch.dict("os.environ", {"FIREBASE_APP_CHECK_REQUIRED": "true"})
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "account-123"})
+    async def test_app_check_required_rejects_missing_attestation(self, _verify):
+        with self.assertRaises(HTTPException) as raised:
+            await main.require_firebase_user("Bearer valid-token")
+        self.assertEqual(raised.exception.status_code, 401)
+        self.assertIn("attestation", raised.exception.detail.lower())
+
+    @patch.dict("os.environ", {"FIREBASE_APP_CHECK_REQUIRED": "true"})
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "account-123"})
+    async def test_app_check_required_rejects_invalid_attestation(self, _verify):
+        with patch.object(main, "get_firebase_admin_app", return_value=object()):
+            with patch.object(main.firebase_admin_app_check, "verify_token", side_effect=ValueError("invalid token")):
+                with self.assertRaises(HTTPException) as raised:
+                    await main.require_firebase_user("Bearer valid-token", "invalid-app-check")
+        self.assertEqual(raised.exception.status_code, 401)
+        self.assertIn("installation", raised.exception.detail.lower())
+
+    @patch.dict("os.environ", {"FIREBASE_APP_CHECK_REQUIRED": "true"})
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "account-123"})
+    async def test_app_check_required_accepts_valid_attestation(self, _verify):
+        admin_app = object()
+        with patch.object(main, "get_firebase_admin_app", return_value=admin_app):
+            with patch.object(main.firebase_admin_app_check, "verify_token") as verify:
+                uid = await main.require_firebase_user("Bearer valid-token", "valid-app-check")
+        self.assertEqual(uid, "account-123")
+        verify.assert_called_once_with("valid-app-check", app=admin_app)
+
     @patch("app.main.verify_firebase_claims", return_value={"admin": True, "email_verified": True, "sub": "admin-user"})
     async def test_admin_claim_allows_dashboard_access(self, _verify):
         uid = await main.require_admin_user("Bearer valid-token")
