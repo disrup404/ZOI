@@ -85,6 +85,10 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Administrator sign in", response.text)
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
         self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        csp = response.headers.get("Content-Security-Policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertIn("https://identitytoolkit.googleapis.com", csp)
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
 
     async def test_admin_requests_do_not_count_as_active_chat_accounts(self):
