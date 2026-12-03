@@ -19,9 +19,11 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 
 - [ ] Install and launch Jane without a crash.
 - [ ] Confirm the welcome screen appears on first launch and does not repeat after completion.
+- [ ] On a compact display and with enlarged system font/display size, confirm the welcome screen scrolls and its continue button remains reachable.
 - [ ] Confirm the profile avatar shows the correct account initial.
 - [ ] Open and close the side navigation drawer.
 - [ ] Open the profile/account screen from the avatar and drawer.
+- [ ] Press Android system Back from the account screen and confirm it returns to chat without exiting Jane.
 - [ ] Start a new chat and confirm the previous conversation remains in history.
 - [ ] Open an older conversation and confirm its messages restore correctly.
 - [ ] Switch between Chat, Write, Code, Research, and Think modes.
@@ -44,6 +46,10 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Confirm the assistant's text begins appearing before the full model response has finished generating.
 - [ ] Confirm Jane's spoken response plays in the Voice screen.
 - [ ] Confirm the Voice screen stays open after Jane finishes speaking.
+- [ ] Press Android system Back while Voice is open; confirm listening is cancelled, playback stops, and chat is shown.
+- [ ] Press the Voice screen back and close controls while listening; confirm the unfinished utterance is discarded rather than submitted.
+- [ ] On a compact display and with enlarged font/display settings, confirm voice controls stay visible while conversation content can scroll.
+- [ ] Use TalkBack to confirm the voice start/stop microphone and close controls have meaningful spoken labels.
 - [ ] Tap the microphone while Jane is speaking and confirm playback stops immediately.
 - [ ] Tap the microphone while listening and confirm listening cancels.
 - [ ] Switch from Voice to text and confirm the pending request is cancelled safely.
