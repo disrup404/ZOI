@@ -109,6 +109,58 @@ object JaneFirebase {
         ensureGuest(onComplete)
     }
 
+    fun deleteAccount(
+        password: String,
+        onComplete: (Boolean, Exception?) -> Unit
+    ) {
+        val user = auth.currentUser
+        val email = user?.email
+        if (user == null || user.isAnonymous || email.isNullOrBlank()) {
+            onComplete(false, IllegalStateException("A registered email account is required."))
+            return
+        }
+
+        val credential = EmailAuthProvider.getCredential(email, password)
+        user.reauthenticate(credential)
+            .addOnSuccessListener {
+                val userDocument = db.collection("users").document(user.uid)
+
+                fun deleteNextConversationBatch() {
+                    userDocument.collection("conversations")
+                        .limit(400)
+                        .get()
+                        .addOnSuccessListener { snapshot ->
+                            if (snapshot.isEmpty) {
+                                userDocument.delete()
+                                    .addOnSuccessListener {
+                                        user.delete()
+                                            .addOnSuccessListener {
+                                                auth.signOut()
+                                                auth.signInAnonymously()
+                                                    .addOnSuccessListener { onComplete(true, null) }
+                                                    .addOnFailureListener { onComplete(true, it) }
+                                            }
+                                            .addOnFailureListener { onComplete(false, it) }
+                                    }
+                                    .addOnFailureListener { onComplete(false, it) }
+                            } else {
+                                val batch = db.batch()
+                                snapshot.documents.forEach { document ->
+                                    batch.delete(document.reference)
+                                }
+                                batch.commit()
+                                    .addOnSuccessListener { deleteNextConversationBatch() }
+                                    .addOnFailureListener { onComplete(false, it) }
+                            }
+                        }
+                        .addOnFailureListener { onComplete(false, it) }
+                }
+
+                deleteNextConversationBatch()
+            }
+            .addOnFailureListener { onComplete(false, it) }
+    }
+
     fun saveConversation(uid: String, conversation: JaneCloudConversation) {
         val messages = conversation.messages.takeLast(50).map {
             mapOf("role" to it.role, "content" to it.content.take(8000))
