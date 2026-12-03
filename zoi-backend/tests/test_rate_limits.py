@@ -82,3 +82,39 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ProtectedRouteTests(unittest.TestCase):
+    def test_chat_route_rejects_missing_authentication(self):
+        with TestClient(main.app) as client:
+            response = client.post("/v1/chat", json={"message": "Hello"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_streaming_tts_route_rejects_missing_authentication(self):
+        with TestClient(main.app) as client:
+            response = client.get("/v1/tts/stream", params={"text": "Hello"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_tts_route_rejects_missing_authentication(self):
+        with TestClient(main.app) as client:
+            response = client.post("/v1/tts", json={"text": "Hello"})
+        self.assertEqual(response.status_code, 401)
+
+    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "sub": "admin-user"})
+    def test_admin_cannot_disable_own_account(self, _verify):
+        with TestClient(main.app) as client:
+            response = client.post(
+                "/v1/admin/users/admin-user/disabled",
+                params={"disabled": "true"},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("cannot disable your own", response.json()["detail"].lower())
+
+    @patch("app.main.verify_firebase_claims", return_value={"sub": "ordinary-user"})
+    def test_non_admin_cannot_access_admin_overview(self, _verify):
+        with TestClient(main.app) as client:
+            response = client.get(
+                "/v1/admin/overview",
+                headers={"Authorization": "Bearer valid-token"},
+            )
+        self.assertEqual(response.status_code, 403)
