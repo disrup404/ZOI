@@ -1803,6 +1803,10 @@ private fun JaneChatScreen(
         }
     }
 
+    BackHandler(enabled = showAccount) {
+        showAccount = false
+    }
+
     BackHandler(enabled = voiceScreen) {
         cancelPendingChat()
         if (listening) onCancelListening()
