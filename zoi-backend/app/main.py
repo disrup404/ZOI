@@ -476,8 +476,9 @@ async def require_firebase_user(
 
     app_check_required = os.getenv("FIREBASE_APP_CHECK_REQUIRED", "false").strip().lower() in {"1", "true", "yes"}
     if app_check_required:
-        if not app_check_token:
+        if not isinstance(app_check_token, str) or not app_check_token.strip():
             raise HTTPException(status_code=401, detail="This Jane build needs a valid app attestation. Update the app and try again.")
+        app_check_token = app_check_token.strip()
         try:
             admin_app = get_firebase_admin_app()
             await asyncio.to_thread(
