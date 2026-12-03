@@ -49,7 +49,7 @@ Visit `https://YOUR-JANE-BACKEND.onrender.com/admin/`, sign in with the administ
 
 The dashboard provides:
 - Backend uptime and provider configuration
-- Per-process chat and speech request counters
+- Per-process chat, speech, and administrator request counters
 - Current active-account/request counts
 - Account email verification and access status
 - Account disable/enable controls
@@ -60,6 +60,6 @@ When `FIREBASE_SERVICE_ACCOUNT_JSON` is configured, the backend also checks Fire
 
 ## Operational limitations
 
-- Rate-limit and request counters are in memory. They reset when the backend restarts and are local to each backend instance. Use a shared store such as Redis before running multiple instances or relying on these counters for billing or security investigations.
+- Chat (20/minute), speech (60/minute), and administrator API operations (30/minute) are rate-limited per account. The limiter and request counters are in memory. They reset when the backend restarts and are local to each backend instance. Use a shared store such as Redis before running multiple instances or relying on these counters for billing or security investigations.
 - The dashboard is an internal operations tool, not a public user-facing page. Keep the administrator claim restricted to trusted operators and protect the Render service-account environment variable.
 - Disabling an account blocks future Firebase-authenticated API requests once its ID token is rejected/expired or refreshed. It does not erase that user's Firestore data.
