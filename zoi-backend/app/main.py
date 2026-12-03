@@ -191,6 +191,7 @@ class ChatRequest(BaseModel):
     notification_sharing_enabled: bool = False
     screen_image_base64: str | None = Field(default=None, max_length=5_500_000)
     file_context: str | None = Field(default=None, max_length=50_000)
+    stream: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -389,6 +390,64 @@ DEVICE_TOOLS = [
         }, "required": ["title"], "additionalProperties": False},
     }},
 ]
+
+
+def build_chat_response(assistant_message: dict, actual_model: str) -> dict:
+    reply = assistant_message.get("content") or ""
+    if isinstance(reply, list):
+        reply = "".join(part.get("text", "") for part in reply if isinstance(part, dict))
+
+    actions = []
+    for tool_call in assistant_message.get("tool_calls") or []:
+        function = tool_call.get("function") or {}
+        action_name = function.get("name")
+        action_model = DEVICE_ACTION_SCHEMAS.get(action_name)
+        if action_model is None:
+            # Ignore non-device tools (for example, the research web search tool).
+            continue
+        if len(actions) >= 4:
+            raise ValueError("The model requested too many device actions")
+
+        raw_arguments = function.get("arguments") or "{}"
+        if isinstance(raw_arguments, str):
+            raw_arguments = json.loads(raw_arguments)
+        if not isinstance(raw_arguments, dict):
+            raise ValueError("Device action arguments must be an object")
+
+        if action_model == "app":
+            from pydantic import TypeAdapter
+            if set(raw_arguments) != {"app_name"}:
+                raise ValueError("open_app accepts only the app_name argument")
+            arguments = TypeAdapter(dict[str, str]).validate_python(raw_arguments)
+            app_name = arguments.get("app_name", "").strip()
+            if not app_name or len(app_name) > 100:
+                raise ValueError("Invalid app name")
+            arguments["app_name"] = app_name
+        elif isinstance(action_model, dict):
+            if raw_arguments:
+                raise ValueError("This device action does not accept arguments")
+            arguments = {}
+        else:
+            arguments = action_model.model_validate(raw_arguments).model_dump(exclude_none=True)
+
+        actions.append({"name": action_name, "arguments": arguments})
+
+    action = actions[0] if len(actions) == 1 else None
+    if not isinstance(reply, str):
+        reply = ""
+    if not reply.strip() and not actions:
+        raise ValueError("Empty model response")
+
+    return {
+        "reply": reply.strip().replace("—", ", "),
+        "model": actual_model,
+        "action": action,
+        "actions": actions,
+    }
+
+
+def encode_sse_event(event: str, data: dict) -> str:
+    return f"event: {event}\\ndata: {json.dumps(data, ensure_ascii=False)}\\n\\n"
 
 
 async def require_firebase_user(
@@ -973,6 +1032,114 @@ async def chat(
             },
         })
 
+    if payload.stream:
+        body["stream"] = True
+
+        async def stream_chat_response():
+            provider_started = time.perf_counter()
+            reply_parts = []
+            tool_calls = {}
+            actual_model = selected_model
+            try:
+                async with request.app.state.http_client.stream(
+                    "POST", OPENROUTER_URL, headers=headers, json=body
+                ) as provider_response:
+                    if provider_response.is_error:
+                        logger.warning(
+                            "chat_stream_failed provider_ms=%s status=%s",
+                            round((time.perf_counter() - provider_started) * 1000),
+                            provider_response.status_code,
+                        )
+                        yield encode_sse_event(
+                            "error",
+                            {"detail": f"The AI provider returned an error (HTTP {provider_response.status_code})."},
+                        )
+                        return
+
+                    async for line in provider_response.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data_line = line[5:].strip()
+                        if not data_line:
+                            continue
+                        if data_line == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data_line)
+                        except json.JSONDecodeError:
+                            continue
+                        if chunk.get("error"):
+                            yield encode_sse_event(
+                                "error",
+                                {"detail": "The AI provider interrupted the response. Please try again."},
+                            )
+                            return
+                        actual_model = chunk.get("model", actual_model)
+                        for choice in chunk.get("choices") or []:
+                            delta = choice.get("delta") or {}
+                            content = delta.get("content")
+                            if isinstance(content, str) and content:
+                                reply_parts.append(content)
+                                yield encode_sse_event("delta", {"text": content})
+                            elif isinstance(content, list):
+                                content_text = "".join(
+                                    part.get("text", "") for part in content if isinstance(part, dict)
+                                )
+                                if content_text:
+                                    reply_parts.append(content_text)
+                                    yield encode_sse_event("delta", {"text": content_text})
+
+                            for tool_delta in delta.get("tool_calls") or []:
+                                index = int(tool_delta.get("index", 0))
+                                entry = tool_calls.setdefault(
+                                    index,
+                                    {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                                )
+                                if tool_delta.get("id"):
+                                    entry["id"] = tool_delta["id"]
+                                if tool_delta.get("type"):
+                                    entry["type"] = tool_delta["type"]
+                                function_delta = tool_delta.get("function") or {}
+                                entry["function"]["name"] += function_delta.get("name") or ""
+                                entry["function"]["arguments"] += function_delta.get("arguments") or ""
+
+                assistant_message = {
+                    "content": "".join(reply_parts),
+                    "tool_calls": [tool_calls[index] for index in sorted(tool_calls)],
+                }
+                result = build_chat_response(assistant_message, actual_model)
+                provider_ms = round((time.perf_counter() - provider_started) * 1000)
+                total_ms = round((time.perf_counter() - request_started) * 1000)
+                logger.info(
+                    "chat_stream_completed provider_ms=%s total_ms=%s model=%s history_messages=%s",
+                    provider_ms,
+                    total_ms,
+                    actual_model,
+                    len(payload.history),
+                )
+                yield encode_sse_event("final", result)
+            except httpx.TimeoutException:
+                logger.warning(
+                    "chat_stream_timeout total_ms=%s",
+                    round((time.perf_counter() - request_started) * 1000),
+                )
+                yield encode_sse_event("error", {"detail": "The AI request timed out. Please try again."})
+            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+                logger.exception(
+                    "chat_stream_error total_ms=%s",
+                    round((time.perf_counter() - request_started) * 1000),
+                )
+                yield encode_sse_event(
+                    "error",
+                    {"detail": "Jane could not get a usable response from the AI provider."},
+                )
+
+        return StreamingResponse(
+            stream_chat_response(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     try:
         provider_started = time.perf_counter()
         response = await request.app.state.http_client.post(
@@ -989,56 +1156,8 @@ async def chat(
 
         data = response.json()
         assistant_message = data["choices"][0]["message"]
-        reply = assistant_message.get("content") or ""
-        if isinstance(reply, list):
-            reply = "".join(part.get("text", "") for part in reply if isinstance(part, dict))
-
-        actions = []
-        tool_calls = assistant_message.get("tool_calls") or []
-        for tool_call in tool_calls:
-            function = tool_call.get("function") or {}
-            action_name = function.get("name")
-            action_model = DEVICE_ACTION_SCHEMAS.get(action_name)
-            if action_model is None:
-                # Ignore non-device tools (for example, the research web search tool).
-                continue
-            if len(actions) >= 4:
-                raise ValueError("The model requested too many device actions")
-
-            raw_arguments = function.get("arguments") or "{}"
-            if isinstance(raw_arguments, str):
-                raw_arguments = json.loads(raw_arguments)
-            if not isinstance(raw_arguments, dict):
-                raise ValueError("Device action arguments must be an object")
-
-            if action_model == "app":
-                from pydantic import TypeAdapter
-                if set(raw_arguments) != {"app_name"}:
-                    raise ValueError("open_app accepts only the app_name argument")
-                arguments = TypeAdapter(dict[str, str]).validate_python(raw_arguments)
-                app_name = arguments.get("app_name", "").strip()
-                if not app_name or len(app_name) > 100:
-                    raise ValueError("Invalid app name")
-                arguments["app_name"] = app_name
-            elif isinstance(action_model, dict):
-                if raw_arguments:
-                    raise ValueError("This device action does not accept arguments")
-                arguments = {}
-            else:
-                arguments = action_model.model_validate(raw_arguments).model_dump(exclude_none=True)
-
-            actions.append({"name": action_name, "arguments": arguments})
-
-        # Preserve the single-action field for older Android clients. New clients
-        # use the bounded actions array to review and execute multi-step plans.
-        action = actions[0] if len(actions) == 1 else None
-
-        if not isinstance(reply, str):
-            reply = ""
-        if not reply.strip() and not actions:
-            raise ValueError("Empty model response")
-
         actual_model = data.get("model", selected_model)
+        result = build_chat_response(assistant_message, actual_model)
         total_ms = round((time.perf_counter() - request_started) * 1000)
         logger.info(
             "chat_completed provider_ms=%s total_ms=%s model=%s history_messages=%s",
@@ -1047,8 +1166,7 @@ async def chat(
             actual_model,
             len(payload.history),
         )
-        clean_reply = reply.strip().replace("—", ", ")
-        return {"reply": clean_reply, "model": actual_model, "action": action, "actions": actions}
+        return result
     except HTTPException:
         raise
     except httpx.TimeoutException:
