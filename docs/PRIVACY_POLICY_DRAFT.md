@@ -24,7 +24,8 @@ Information is used to answer requests, perform user-approved device actions, ma
 ## Service providers
 
 Jane currently relies on:
-- Firebase Authentication and Cloud Firestore for account identity and cloud conversation storage.\n- Firebase App Check with Google Play Integrity for app/device attestation when enabled.
+- Firebase Authentication and Cloud Firestore for account identity and cloud conversation storage.
+- Firebase App Check with Google Play Integrity for app/device attestation when enabled.
 - Render to host Jane Core.
 - A Redis service may be used for short-lived, shared rate-limit timestamps when configured by the operator.
 - OpenRouter to route AI requests to the configured language model.
