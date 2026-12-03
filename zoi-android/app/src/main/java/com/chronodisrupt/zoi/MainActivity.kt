@@ -1688,12 +1688,10 @@ private fun JaneChatScreen(
                         .apply()
                     showAccount = false
                     JaneFirebase.ensureGuest { guest, error ->
-                        if (guest != null) {
-                            authUser = guest
-                            authReady = true
-                            authError = ""
-                        } else {
-                            authError = error?.localizedMessage ?: "Account deleted, but Jane couldn't start a new guest session."
+                        // The root Firebase auth listener updates the active account state.
+                        if (guest == null) {
+                            errorText = error?.localizedMessage
+                                ?: "Account deleted, but Jane couldn't start a new guest session."
                         }
                     }
                 }
