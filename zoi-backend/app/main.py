@@ -447,7 +447,7 @@ def build_chat_response(assistant_message: dict, actual_model: str) -> dict:
 
 
 def encode_sse_event(event: str, data: dict) -> str:
-    return f"event: {event}\\ndata: {json.dumps(data, ensure_ascii=False)}\\n\\n"
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 async def require_firebase_user(
