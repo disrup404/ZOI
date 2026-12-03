@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -471,7 +472,7 @@ private fun JaneAppRoot(
     }
 
     if (!authReady || authUser == null) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
+        Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding(), color = Color(0xFF080D18)) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -519,7 +520,7 @@ private fun JaneAppRoot(
 @Composable
 private fun JaneWelcomeScreen(onContinue: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
         color = Color(0xFF080D14)
     ) {
         Column(
