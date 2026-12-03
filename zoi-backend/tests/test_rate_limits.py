@@ -73,6 +73,9 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
             response = client.get("/admin/")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Administrator sign in", response.text)
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
 
     async def test_chat_and_tts_use_separate_buckets(self):
         for _ in range(20):

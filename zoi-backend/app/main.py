@@ -88,6 +88,23 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=APP_NAME, version="0.2.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def apply_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+    )
+    if request.url.path == "/admin" or request.url.path.startswith(("/admin/", "/v1/admin/")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
