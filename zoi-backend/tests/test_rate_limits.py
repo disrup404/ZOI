@@ -186,6 +186,7 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         csp = response.headers.get("Content-Security-Policy", "")
         self.assertIn("default-src 'self'", csp)
         self.assertIn("script-src 'self'", csp)
+        self.assertNotIn("identitytoolkit.googleapis.com", csp.split("script-src", 1)[1].split(";", 1)[0])
         self.assertNotIn("unsafe-inline", csp)
         self.assertIn("style-src-attr 'none'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
