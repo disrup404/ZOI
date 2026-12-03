@@ -67,6 +67,10 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Confirm the listener stops when disabled and does not compete with foreground microphone input.
 - [ ] Stop wake-word listening from its notification, return to Jane, and confirm the Voice Activation toggle updates to Off.
 - [ ] Test wake-word detection with the screen on and after returning from another app.
+- [ ] Use wake word to open an app, set an alarm, and set a timer; confirm Clock/app screens open and alarms are not claimed saved before confirmation.
+- [ ] Test wake-word phone actions while Jane is backgrounded with overlay permission off; confirm Jane explains Android's launch restriction instead of claiming the action succeeded.
+- [ ] Ask a multi-step wake-word request; confirm Jane tells the user to open the app and review the plan rather than executing it silently.
+- [ ] Ask wake word to prepare a direct SMS; confirm the SMS composer opens with a draft and does not send automatically.
 - [ ] Test the floating robot overlay enable/disable flow.
 - [ ] Confirm the overlay can be moved and does not block important Android controls.
 - [ ] Confirm disabling the overlay stops its foreground service.
