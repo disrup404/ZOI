@@ -546,19 +546,30 @@ class MainActivity : ComponentActivity() {
         }
 
         val chunk = pendingSpeechChunks.removeAt(0)
+        val prefetchedFile = if (prefetchedPlaybackText == chunk) {
+            prefetchedPlaybackText = null
+            prefetchedPlaybackFile.also { prefetchedPlaybackFile = null }
+        } else null
         val streamStartedAt = SystemClock.elapsedRealtime()
         val streamUri = Uri.parse("$API_BASE_URL/v1/tts/stream")
 
         mainHandler.post {
-            if (generation != speechGeneration || isFinishing || isDestroyed) return@post
+            if (generation != speechGeneration || isFinishing || isDestroyed) {
+                prefetchedFile?.delete()
+                return@post
+            }
             try {
                 releaseCurrentPlayer()
                 val lowLatencyLoadControl = DefaultLoadControl.Builder()
                     .setBufferDurationsMs(500, 10000, 150, 500)
                     .build()
-                val postBodyDataSource = PostBodyAudioDataSourceFactory(httpClient, chunk)
+                val mediaSourceFactory = if (prefetchedFile != null) {
+                    DefaultMediaSourceFactory(DefaultDataSource.Factory(this@MainActivity))
+                } else {
+                    DefaultMediaSourceFactory(PostBodyAudioDataSourceFactory(httpClient, chunk))
+                }
                 val player = ExoPlayer.Builder(this@MainActivity)
-                    .setMediaSourceFactory(DefaultMediaSourceFactory(postBodyDataSource))
+                    .setMediaSourceFactory(mediaSourceFactory)
                     .setLoadControl(lowLatencyLoadControl)
                     .setAudioAttributes(
                         androidx.media3.common.AudioAttributes.Builder()
@@ -591,6 +602,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (playbackState == Player.STATE_ENDED) {
                             player.release()
+                            prefetchedFile?.delete()
                             if (streamPlayer === player) streamPlayer = null
                             if (generation == speechGeneration) {
                                 if (pendingSpeechChunks.isNotEmpty()) {
@@ -606,6 +618,7 @@ class MainActivity : ComponentActivity() {
                         Log.w("JaneVoice", "edge_tts_exoplayer_failed", error)
                         val fallbackText = (listOf(chunk) + pendingSpeechChunks).joinToString(" ").trim()
                         pendingSpeechChunks.clear()
+                        prefetchedFile?.delete()
                         player.release()
                         if (streamPlayer === player) streamPlayer = null
                         if (generation == speechGeneration) {
@@ -613,18 +626,22 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 })
-                player.setMediaItem(
+                val mediaItem = if (prefetchedFile != null) {
+                    MediaItem.fromUri(Uri.fromFile(prefetchedFile))
+                } else {
                     MediaItem.Builder()
                         .setUri(streamUri)
                         .setMimeType(MimeTypes.AUDIO_MPEG)
                         .build()
-                )
+                }
+                player.setMediaItem(mediaItem)
                 player.prepare()
                 player.playWhenReady = true
             } catch (e: Exception) {
                 Log.w("JaneVoice", "edge_tts_stream_setup_failed", e)
                 val fallbackText = (listOf(chunk) + pendingSpeechChunks).joinToString(" ").trim()
                 pendingSpeechChunks.clear()
+                prefetchedFile?.delete()
                 releaseCurrentPlayer()
                 if (generation == speechGeneration) {
                     speakWithSystemFallback(fallbackText, generation, onPlaybackStateChanged)
