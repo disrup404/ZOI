@@ -1037,6 +1037,7 @@ async def chat(
 
         async def stream_chat_response():
             provider_started = time.perf_counter()
+            first_token_ms = None
             reply_parts = []
             tool_calls = {}
             actual_model = selected_model
@@ -1079,6 +1080,8 @@ async def chat(
                             delta = choice.get("delta") or {}
                             content = delta.get("content")
                             if isinstance(content, str) and content:
+                                if first_token_ms is None:
+                                    first_token_ms = round((time.perf_counter() - provider_started) * 1000)
                                 reply_parts.append(content)
                                 yield encode_sse_event("delta", {"text": content})
                             elif isinstance(content, list):
@@ -1086,6 +1089,8 @@ async def chat(
                                     part.get("text", "") for part in content if isinstance(part, dict)
                                 )
                                 if content_text:
+                                    if first_token_ms is None:
+                                        first_token_ms = round((time.perf_counter() - provider_started) * 1000)
                                     reply_parts.append(content_text)
                                     yield encode_sse_event("delta", {"text": content_text})
 
@@ -1111,8 +1116,9 @@ async def chat(
                 provider_ms = round((time.perf_counter() - provider_started) * 1000)
                 total_ms = round((time.perf_counter() - request_started) * 1000)
                 logger.info(
-                    "chat_stream_completed provider_ms=%s total_ms=%s model=%s history_messages=%s",
+                    "chat_stream_completed provider_ms=%s first_token_ms=%s total_ms=%s model=%s history_messages=%s",
                     provider_ms,
+                    first_token_ms,
                     total_ms,
                     actual_model,
                     len(payload.history),
