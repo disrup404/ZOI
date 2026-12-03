@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import time
+from pathlib import Path
 
 import requests
 from contextlib import asynccontextmanager
@@ -12,10 +13,14 @@ from typing import Literal
 import edge_tts
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from cachecontrol import CacheControl
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
+import firebase_admin
+from firebase_admin import auth as firebase_admin_auth
+from firebase_admin import credentials as firebase_admin_credentials
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -25,6 +30,7 @@ DEFAULT_MODE = "chat"
 FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "jane-a599a").strip()
 _firebase_certificate_session = CacheControl(requests.Session())
 _firebase_auth_request = GoogleAuthRequest(session=_firebase_certificate_session)
+_firebase_admin_app = None
 DEFAULT_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
 MODELS = {
     "chat": os.getenv("OPENROUTER_CHAT_MODEL", DEFAULT_MODEL),
@@ -87,6 +93,12 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],
+)
+
+app.mount(
+    "/admin",
+    StaticFiles(directory=Path(__file__).resolve().parent.parent / "admin", html=True),
+    name="admin-dashboard",
 )
 
 
@@ -305,6 +317,7 @@ RATE_LIMITS = {
     "chat": (20, 60.0),
     "tts": (60, 60.0),
 }
+_rate_limit_metrics = {"chat_requests": 0, "tts_requests": 0, "rate_limited": 0}
 
 
 async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
@@ -315,6 +328,7 @@ async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
         events = user_events.setdefault(bucket, [])
         events[:] = [stamp for stamp in events if now - stamp < window_seconds]
         if len(events) >= limit:
+            _rate_limit_metrics["rate_limited"] += 1
             retry_after = max(1, int(window_seconds - (now - events[0])))
             raise HTTPException(
                 status_code=429,
@@ -322,6 +336,7 @@ async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
                 headers={"Retry-After": str(retry_after)},
             )
         events.append(now)
+        _rate_limit_metrics[f"{bucket}_requests"] += 1
 
         # Keep the in-memory limiter bounded when many accounts use the service.
         if len(_rate_limit_events) > 10000:
@@ -346,9 +361,156 @@ async def require_tts_rate_limit(
     await enforce_user_rate_limit(uid, "tts")
     return uid
 
+async def require_admin_user(
+    authorization: str | None = Header(default=None),
+) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="An administrator session is required.")
+    token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="An administrator session is required.")
+    try:
+        claims = await asyncio.to_thread(
+            id_token.verify_firebase_token,
+            token,
+            _firebase_auth_request,
+            audience=FIREBASE_PROJECT_ID,
+        )
+    except Exception:
+        logger.warning("admin_auth_rejected")
+        raise HTTPException(status_code=401, detail="Your administrator session is invalid or expired.")
+    if claims.get("admin") is not True:
+        raise HTTPException(status_code=403, detail="This account does not have administrator access.")
+    uid = claims.get("sub")
+    if not isinstance(uid, str) or not uid:
+        raise HTTPException(status_code=401, detail="The administrator token has no user identity.")
+    return uid
+
+
+def get_firebase_admin_app():
+    global _firebase_admin_app
+    if _firebase_admin_app is not None:
+        return _firebase_admin_app
+    raw_credentials = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+    if not raw_credentials:
+        raise HTTPException(status_code=503, detail="Firebase Admin is not configured.")
+    try:
+        service_account_info = json.loads(raw_credentials)
+        credential = firebase_admin_credentials.Certificate(service_account_info)
+        _firebase_admin_app = firebase_admin.initialize_app(credential, name="jane-admin")
+        return _firebase_admin_app
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Firebase Admin credentials are not valid JSON.")
+    except Exception:
+        existing = next((item for item in firebase_admin._apps.values() if item.name == "jane-admin"), None)
+        if existing is not None:
+            _firebase_admin_app = existing
+            return existing
+        logger.exception("firebase_admin_initialization_failed")
+        raise HTTPException(status_code=503, detail="Firebase Admin could not be initialized.")
+
 @app.get("/")
 async def root():
     return {"name": APP_NAME, "status": "online", "version": app.version}
+
+
+@app.get("/v1/admin/config")
+async def admin_config():
+    api_key = os.getenv("FIREBASE_WEB_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Set FIREBASE_WEB_API_KEY to enable administrator sign-in.")
+    return {"api_key": api_key, "project_id": FIREBASE_PROJECT_ID}
+
+
+@app.get("/v1/admin/overview")
+async def admin_overview(admin_uid: str = Depends(require_admin_user)):
+    started_at = getattr(app.state, "started_at", None)
+    now = time.monotonic()
+    active_users = recent_chat = recent_tts = 0
+    for buckets in _rate_limit_events.values():
+        active = False
+        for bucket, stamps in buckets.items():
+            recent = [stamp for stamp in stamps if now - stamp < 60.0]
+            if recent:
+                active = True
+                if bucket == "chat":
+                    recent_chat += len(recent)
+                elif bucket == "tts":
+                    recent_tts += len(recent)
+        if active:
+            active_users += 1
+    return {
+        "uptime_seconds": round(time.time() - started_at, 1) if started_at else None,
+        "active_accounts_last_minute": active_users,
+        "chat_requests_last_minute": recent_chat,
+        "tts_requests_last_minute": recent_tts,
+        "chat_requests_since_restart": _rate_limit_metrics["chat_requests"],
+        "tts_requests_since_restart": _rate_limit_metrics["tts_requests"],
+        "rate_limited_since_restart": _rate_limit_metrics["rate_limited"],
+        "ai_provider_configured": bool(os.getenv("OPENROUTER_API_KEY")),
+        "models": MODELS,
+        "firebase_admin_configured": bool(os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()),
+        "admin_uid": admin_uid,
+    }
+
+
+@app.get("/v1/admin/users")
+async def admin_list_users(
+    page_token: str | None = None,
+    max_results: int = 50,
+    _admin_uid: str = Depends(require_admin_user),
+):
+    if max_results < 1 or max_results > 100:
+        raise HTTPException(status_code=422, detail="max_results must be between 1 and 100.")
+    admin_app = get_firebase_admin_app()
+    try:
+        page = await asyncio.to_thread(
+            firebase_admin_auth.list_users,
+            max_results=max_results,
+            page_token=page_token,
+            app=admin_app,
+        )
+        users = [
+            {
+                "uid": user.uid,
+                "email": user.email or "",
+                "display_name": user.display_name or "",
+                "email_verified": user.email_verified,
+                "disabled": user.disabled,
+                "created_at": user.user_metadata.creation_timestamp if user.user_metadata else None,
+                "last_sign_in_at": user.user_metadata.last_sign_in_timestamp if user.user_metadata else None,
+            }
+            for user in page.users
+        ]
+        return {"users": users, "next_page_token": page.next_page_token}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("admin_user_list_failed")
+        raise HTTPException(status_code=502, detail="Jane could not retrieve the account list.")
+
+
+@app.post("/v1/admin/users/{target_uid}/disabled")
+async def admin_set_user_disabled(
+    target_uid: str,
+    disabled: bool,
+    admin_uid: str = Depends(require_admin_user),
+):
+    if target_uid == admin_uid:
+        raise HTTPException(status_code=400, detail="You cannot disable your own administrator account.")
+    admin_app = get_firebase_admin_app()
+    try:
+        await asyncio.to_thread(
+            firebase_admin_auth.update_user,
+            target_uid,
+            disabled=disabled,
+            app=admin_app,
+        )
+        logger.info("admin_user_status_changed admin_uid=%s target_uid=%s disabled=%s", admin_uid, target_uid, disabled)
+        return {"uid": target_uid, "disabled": disabled}
+    except Exception:
+        logger.exception("admin_user_status_change_failed admin_uid=%s", admin_uid)
+        raise HTTPException(status_code=404, detail="The account could not be updated. Check the UID and try again.")
 
 
 @app.get("/health")
