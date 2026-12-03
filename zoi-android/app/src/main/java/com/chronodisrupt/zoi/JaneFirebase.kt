@@ -137,10 +137,9 @@ object JaneFirebase {
                                     .addOnSuccessListener {
                                         user.delete()
                                             .addOnSuccessListener {
+                                                // Clear the deleted account's local cache before creating a new guest.
                                                 auth.signOut()
-                                                auth.signInAnonymously()
-                                                    .addOnSuccessListener { onComplete(true, null) }
-                                                    .addOnFailureListener { onComplete(true, it) }
+                                                onComplete(true, null)
                                             }
                                             .addOnFailureListener { onComplete(false, it) }
                                     }

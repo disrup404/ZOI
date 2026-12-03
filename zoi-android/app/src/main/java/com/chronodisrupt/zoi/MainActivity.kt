@@ -1670,7 +1670,33 @@ private fun JaneChatScreen(
             JaneAccountScreen(
                 user = authUser,
                 onBack = { showAccount = false },
-                onAccountChanged = { showAccount = false }
+                onAccountChanged = { showAccount = false },
+                onAccountDeleted = {
+                    // Clear local history before a new guest identity can observe it.
+                    chatSessions.clear()
+                    messages.clear()
+                    activeChatId = UUID.randomUUID().toString()
+                    showHome = true
+                    lastVoiceUser = ""
+                    lastVoiceReply = ""
+                    preferences.edit()
+                        .putString("chat_sessions", "[]")
+                        .remove("last_guest_chat_backup")
+                        .remove("chat_owner_uid")
+                        .remove("chat_owner_is_anonymous")
+                        .remove("chat_sessions_${authUser.uid}")
+                        .apply()
+                    showAccount = false
+                    JaneFirebase.ensureGuest { guest, error ->
+                        if (guest != null) {
+                            authUser = guest
+                            authReady = true
+                            authError = ""
+                        } else {
+                            authError = error?.localizedMessage ?: "Account deleted, but Jane couldn't start a new guest session."
+                        }
+                    }
+                }
             )
         } else if (voiceScreen) {
             JaneVoiceScreen(

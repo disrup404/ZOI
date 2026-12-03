@@ -43,7 +43,8 @@ import com.google.firebase.auth.FirebaseUser
 fun JaneAccountScreen(
     user: FirebaseUser,
     onBack: () -> Unit,
-    onAccountChanged: () -> Unit
+    onAccountChanged: () -> Unit,
+    onAccountDeleted: () -> Unit
 ) {
     var registerMode by remember { mutableStateOf(user.isAnonymous) }
     var displayName by remember { mutableStateOf(user.displayName.orEmpty()) }
@@ -310,20 +311,8 @@ fun JaneAccountScreen(
                                 JaneFirebase.deleteAccount(deletePassword) { deleted, error ->
                                     busy = false
                                     if (deleted) {
-                                        val preferences = context.getSharedPreferences(
-                                            "jane_preferences",
-                                            android.content.Context.MODE_PRIVATE
-                                        )
-                                        val editor = preferences.edit()
-                                            .remove("chat_sessions_${user.uid}")
-                                        if (preferences.getString("chat_owner_uid", null) == user.uid) {
-                                            editor.putString("chat_sessions", "[]")
-                                                .putString("chat_owner_uid", user.uid)
-                                                .putBoolean("chat_owner_is_anonymous", false)
-                                        }
-                                        editor.apply()
                                         showDeleteDialog = false
-                                        onAccountChanged()
+                                        onAccountDeleted()
                                     } else {
                                         deleteError = error?.localizedMessage
                                             ?: "Jane couldn't delete this account. Try again."
