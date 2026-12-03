@@ -633,7 +633,8 @@ async def text_to_speech_stream(
 ):
     """Stream Microsoft's Edge TTS audio chunks as soon as they are generated.
 
-    Android's MediaPlayer can consume this HTTP audio stream directly, avoiding
+    Android's ExoPlayer sends the text in an authenticated POST body and consumes
+    the audio stream directly, keeping speech text out of request URLs and avoiding
     the previous full-download, cache-to-disk, then playback sequence.
     """
     clean_text = payload.text.strip()
