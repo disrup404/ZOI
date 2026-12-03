@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +62,10 @@ fun JaneAccountScreen(
     var feedback by remember { mutableStateOf("") }
     var feedbackIsError by remember { mutableStateOf(false) }
     var verificationRefresh by remember { mutableStateOf(0) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var deletePassword by remember { mutableStateOf("") }
+    var deleteError by remember { mutableStateOf("") }
+    val context = LocalContext.current
     verificationRefresh
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
@@ -151,6 +157,16 @@ fun JaneAccountScreen(
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384D))
                 ) { Text(if (busy) "PLEASE WAIT…" else "SIGN OUT") }
+                Button(
+                    onClick = {
+                        deletePassword = ""
+                        deleteError = ""
+                        showDeleteDialog = true
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D3440))
+                ) { Text("DELETE ACCOUNT") }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { registerMode = true; feedback = "" }) {
@@ -251,6 +267,82 @@ fun JaneAccountScreen(
                 Text(feedback, color = if (feedbackIsError) Color(0xFFFF9292) else Color(0xFF75C9FF), fontSize = 12.sp)
             }
             Spacer(Modifier.height(4.dp))
+            if (showDeleteDialog) {
+                AlertDialog(
+                    onDismissRequest = {
+                        if (!busy) {
+                            showDeleteDialog = false
+                            deletePassword = ""
+                        }
+                    },
+                    title = { Text("Delete your Jane account?") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "This permanently deletes your cloud conversations and account profile, then removes this account. You will be switched to a new guest session. This cannot be undone.",
+                                color = Color(0xFF9BAABD),
+                                fontSize = 13.sp
+                            )
+                            OutlinedTextField(
+                                value = deletePassword,
+                                onValueChange = { deletePassword = it },
+                                label = { Text("Confirm your password") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                colors = accountFieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (deleteError.isNotBlank()) {
+                                Text(deleteError, color = Color(0xFFFF9292), fontSize = 12.sp)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !busy && deletePassword.isNotBlank(),
+                            onClick = {
+                                busy = true
+                                deleteError = ""
+                                JaneFirebase.deleteAccount(deletePassword) { deleted, error ->
+                                    busy = false
+                                    if (deleted) {
+                                        val preferences = context.getSharedPreferences(
+                                            "jane_preferences",
+                                            android.content.Context.MODE_PRIVATE
+                                        )
+                                        val editor = preferences.edit()
+                                            .remove("chat_sessions_${user.uid}")
+                                        if (preferences.getString("chat_owner_uid", null) == user.uid) {
+                                            editor.putString("chat_sessions", "[]")
+                                                .putString("chat_owner_uid", user.uid)
+                                                .putBoolean("chat_owner_is_anonymous", false)
+                                        }
+                                        editor.apply()
+                                        showDeleteDialog = false
+                                        onAccountChanged()
+                                    } else {
+                                        deleteError = error?.localizedMessage
+                                            ?: "Jane couldn't delete this account. Try again."
+                                    }
+                                }
+                            }
+                        ) { Text(if (busy) "DELETING…" else "DELETE PERMANENTLY", color = Color(0xFFFF9292)) }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                showDeleteDialog = false
+                                deletePassword = ""
+                            }
+                        ) { Text("CANCEL", color = Color(0xFF75C9FF)) }
+                    },
+                    containerColor = Color(0xFF142337),
+                    titleContentColor = Color.White,
+                    textContentColor = Color(0xFF9BAABD)
+                )
+            }
         }
     }
 }
