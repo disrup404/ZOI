@@ -1,6 +1,6 @@
 # Jane administrator dashboard
 
-The operations dashboard is served by the Jane backend at `/admin/`. It is protected by a Firebase Authentication ID token carrying the server-managed custom claim `admin: true`.
+The operations dashboard is served by the Jane backend at `/admin/`. It is protected by a Firebase Authentication ID token carrying the server-managed custom claim `admin: true`; the administrator's email must also be verified.
 
 ## 1. Configure Firebase web sign-in
 
@@ -41,7 +41,7 @@ To revoke administrator access:
 python scripts/set_admin_claim.py FIREBASE_USER_UID --revoke
 ```
 
-The user must sign out and sign in again after a claim change so Firebase issues a refreshed ID token.
+The user must sign out and sign in again after a claim change so Firebase issues a refreshed ID token. The administrator account must have a verified email address before the dashboard accepts its token.
 
 ## 4. Open the dashboard
 

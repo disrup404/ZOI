@@ -375,6 +375,8 @@ async def require_admin_user(
         raise HTTPException(status_code=401, detail="Your administrator session is invalid or expired.")
     if claims.get("admin") is not True:
         raise HTTPException(status_code=403, detail="This account does not have administrator access.")
+    if claims.get("email_verified") is not True:
+        raise HTTPException(status_code=403, detail="Verify the administrator account's email before accessing the dashboard.")
     uid = claims.get("sub")
     if not isinstance(uid, str) or not uid:
         raise HTTPException(status_code=401, detail="The administrator token has no user identity.")
