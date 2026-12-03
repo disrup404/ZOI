@@ -56,6 +56,8 @@ The dashboard provides:
 
 The dashboard does not expose users' conversations. Account disable/enable operations are protected by both the administrator custom claim and the server-side Firebase Admin SDK.
 
+When `FIREBASE_SERVICE_ACCOUNT_JSON` is configured, the backend also checks Firebase token revocation and disabled-account status on authenticated requests. Without that credential, it falls back to public-certificate ID-token verification, which validates token signature and expiry but cannot immediately detect revocation.
+
 ## Operational limitations
 
 - Rate-limit and request counters are in memory. They reset when the backend restarts and are local to each backend instance. Use a shared store such as Redis before running multiple instances or relying on these counters for billing or security investigations.
