@@ -1507,6 +1507,7 @@ private fun JaneChatScreen(
                 } else if (response.header("Content-Type").orEmpty().contains("text/event-stream")) {
                     val source = responseBody?.source()
                     val streamedText = StringBuilder()
+                    var firstTokenLogged = false
                     var currentEvent = ""
                     if (source == null) {
                         responseError = "Jane returned an empty response stream."
@@ -1524,6 +1525,13 @@ private fun JaneChatScreen(
                                                 "delta" -> {
                                                     val delta = eventData?.optString("text").orEmpty()
                                                     if (delta.isNotEmpty()) {
+                                                        if (!firstTokenLogged) {
+                                                            firstTokenLogged = true
+                                                            Log.i(
+                                                                "JaneNetwork",
+                                                                "chat_first_token elapsed_ms=${SystemClock.elapsedRealtime() - requestStartedAt}"
+                                                            )
+                                                        }
                                                         streamedText.append(delta)
                                                         val preview = streamedText.toString()
                                                         mainHandler.post {
