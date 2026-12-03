@@ -296,12 +296,7 @@ async def require_firebase_user(
         raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
 
     try:
-        claims = await asyncio.to_thread(
-            id_token.verify_firebase_token,
-            token,
-            _firebase_auth_request,
-            audience=FIREBASE_PROJECT_ID,
-        )
+        claims = await verify_firebase_claims(token)
         uid = claims.get("sub")
         if not isinstance(uid, str) or not uid:
             raise ValueError("Firebase token has no user subject")
@@ -370,12 +365,7 @@ async def require_admin_user(
     if not token:
         raise HTTPException(status_code=401, detail="An administrator session is required.")
     try:
-        claims = await asyncio.to_thread(
-            id_token.verify_firebase_token,
-            token,
-            _firebase_auth_request,
-            audience=FIREBASE_PROJECT_ID,
-        )
+        claims = await verify_firebase_claims(token)
     except Exception:
         logger.warning("admin_auth_rejected")
         raise HTTPException(status_code=401, detail="Your administrator session is invalid or expired.")
@@ -408,6 +398,27 @@ def get_firebase_admin_app():
             return existing
         logger.exception("firebase_admin_initialization_failed")
         raise HTTPException(status_code=503, detail="Firebase Admin could not be initialized.")
+
+
+async def verify_firebase_claims(token: str) -> dict:
+    # When Firebase Admin credentials are configured, check revocation and
+    # disabled-user status as well as signature, issuer, audience and expiry.
+    # Public-certificate verification remains the fallback for basic deployments.
+    if os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip():
+        admin_app = get_firebase_admin_app()
+        return await asyncio.to_thread(
+            firebase_admin_auth.verify_id_token,
+            token,
+            app=admin_app,
+            check_revoked=True,
+        )
+    return await asyncio.to_thread(
+        id_token.verify_firebase_token,
+        token,
+        _firebase_auth_request,
+        audience=FIREBASE_PROJECT_ID,
+    )
+
 
 @app.get("/")
 async def root():
