@@ -164,7 +164,7 @@ object JaneFirebase {
 
     fun saveConversation(uid: String, conversation: JaneCloudConversation) {
         val messages = conversation.messages.takeLast(50).map {
-            mapOf("role" to it.role, "content" to it.content.take(8000))
+            mapOf("role" to it.role, "content" to it.content.take(4000))
         }
         val data = mapOf(
             "title" to conversation.title.take(100),
