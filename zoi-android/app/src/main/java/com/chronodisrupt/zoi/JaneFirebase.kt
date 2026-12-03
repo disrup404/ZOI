@@ -89,6 +89,21 @@ object JaneFirebase {
             .addOnFailureListener { onComplete(it) }
     }
 
+    fun sendEmailVerification(onComplete: (Exception?) -> Unit) {
+        val user = auth.currentUser
+        if (user == null || user.isAnonymous) {
+            onComplete(IllegalStateException("Sign in with an email account first."))
+            return
+        }
+        if (user.isEmailVerified) {
+            onComplete(null)
+            return
+        }
+        user.sendEmailVerification()
+            .addOnSuccessListener { onComplete(null) }
+            .addOnFailureListener { onComplete(it) }
+    }
+
     fun signOutToGuest(onComplete: (FirebaseUser?, Exception?) -> Unit) {
         auth.signOut()
         ensureGuest(onComplete)
