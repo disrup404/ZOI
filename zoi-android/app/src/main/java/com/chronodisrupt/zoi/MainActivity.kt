@@ -273,6 +273,19 @@ private object AssistantLaunchEvents {
     val channel = Channel<Unit>(Channel.BUFFERED)
 }
 
+private fun extractFirstCompleteSentence(text: String): String? {
+    val candidate = text.trimStart()
+    val limit = minOf(candidate.length, 900)
+    for (index in 17 until limit) {
+        if (candidate[index] in charArrayOf('.', '!', '?')) {
+            if (index == candidate.lastIndex || candidate[index + 1].isWhitespace()) {
+                return candidate.substring(0, index + 1).trim()
+            }
+        }
+    }
+    return null
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrupt.zoi.LAUNCHED_AS_ASSISTANT"
@@ -310,7 +323,8 @@ class MainActivity : ComponentActivity() {
                     onListen = { onText, onError -> startListening(onText, onError) },
                     onStopListening = { speechRecognizer?.stopListening() },
                     onCancelListening = { cancelListening() },
-                    onStopSpeaking = { stateChanged -> stopSpeaking(stateChanged) }
+                    onStopSpeaking = { stateChanged -> stopSpeaking(stateChanged) },
+                    onPrefetchSpeech = { text, requestId -> prefetchSpeechChunk(text, requestId) }
                 )
             }
         }
@@ -778,7 +792,8 @@ private fun JaneAppRoot(
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
     onCancelListening: () -> Unit,
-    onStopSpeaking: ((Boolean) -> Unit) -> Unit
+    onStopSpeaking: ((Boolean) -> Unit) -> Unit,
+    onPrefetchSpeech: (String, Int) -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember {
@@ -871,6 +886,7 @@ private fun JaneAppRoot(
             onStopListening = onStopListening,
             onCancelListening = onCancelListening,
             onStopSpeaking = onStopSpeaking,
+            onPrefetchSpeech = onPrefetchSpeech,
             authUser = authUser!!,
             onAccountDeleted = {
                 // Deleting an account also stops the independent microphone service.
@@ -989,6 +1005,7 @@ private fun JaneChatScreen(
     onStopListening: () -> Unit,
     onCancelListening: () -> Unit,
     onStopSpeaking: ((Boolean) -> Unit) -> Unit,
+    onPrefetchSpeech: (String, Int) -> Unit,
     authUser: FirebaseUser,
     onAccountDeleted: () -> Unit
 ) {
@@ -1792,6 +1809,7 @@ private fun JaneChatScreen(
                     val source = responseBody?.source()
                     val streamedText = StringBuilder()
                     var firstTokenLogged = false
+                    var speechPrefetchStarted = false
                     var currentEvent = ""
                     if (source == null) {
                         responseError = "Jane returned an empty response stream."
@@ -1817,6 +1835,13 @@ private fun JaneChatScreen(
                                                             )
                                                         }
                                                         streamedText.append(delta)
+                                                        if (voiceScreen && !speechPrefetchStarted) {
+                                                            val firstSentence = extractFirstCompleteSentence(streamedText.toString())
+                                                            if (firstSentence != null) {
+                                                                speechPrefetchStarted = true
+                                                                onPrefetchSpeech(firstSentence, requestGeneration)
+                                                            }
+                                                        }
                                                         val preview = streamedText.toString()
                                                         mainHandler.post {
                                                             if (requestGeneration != chatRequestGeneration) return@post
@@ -1929,6 +1954,7 @@ private fun JaneChatScreen(
 
     fun cancelPendingChat() {
         chatRequestGeneration += 1
+        onStopSpeaking { }
         activeChatCall?.cancel()
         activeChatCall = null
         if (streamingMessageIndex in messages.indices) messages.removeAt(streamingMessageIndex)
