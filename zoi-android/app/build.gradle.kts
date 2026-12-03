@@ -52,8 +52,13 @@ android {
             // Keep shrinking disabled until release-specific keep rules are verified.
             isMinifyEnabled = false
             isShrinkResources = false
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
+            // A CI build without the persistent release keystore must still be
+            // installable for device testing. The debug certificate is temporary
+            // and must never be used for Play Store distribution.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
