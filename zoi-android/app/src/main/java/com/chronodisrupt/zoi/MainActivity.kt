@@ -126,6 +126,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -2488,11 +2490,11 @@ private fun JaneVoiceScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("‹", color = Color(0xFFB8C7DA), fontSize = 30.sp) }
+            TextButton(onClick = onClose, modifier = Modifier.semantics { contentDescription = "Close voice screen" }) { Text("‹", color = Color(0xFFB8C7DA), fontSize = 30.sp) }
             Spacer(Modifier.weight(1f))
             Text("JANE VOICE", color = Color(0xFF8D9DB4), fontSize = 10.sp, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("×", color = Color(0xFFB8C7DA), fontSize = 25.sp) }
+            TextButton(onClick = onClose, modifier = Modifier.semantics { contentDescription = "Close voice screen" }) { Text("×", color = Color(0xFFB8C7DA), fontSize = 25.sp) }
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -2568,7 +2570,14 @@ private fun JaneVoiceScreen(
         }
         Button(
             onClick = onMicClick,
-            modifier = Modifier.size(68.dp).shadow(18.dp, CircleShape),
+            modifier = Modifier.size(68.dp).shadow(18.dp, CircleShape)
+                .semantics {
+                    contentDescription = when {
+                        listening -> "Stop listening"
+                        speaking -> "Interrupt Jane and start speaking"
+                        else -> "Start voice input"
+                    }
+                },
             shape = CircleShape,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087BFF))
