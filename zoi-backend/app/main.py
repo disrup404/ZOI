@@ -143,9 +143,17 @@ async def apply_security_headers(request: Request, call_next):
     return response
 
 
+# The Android app is a native client and does not use browser CORS.
+# The hosted admin dashboard is same-origin. Permit only the configured web
+# origin if a separate trusted web console is deployed later.
+_cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", "https://zoi-core.onrender.com").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],

@@ -78,6 +78,33 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
             await main.require_admin_user("Bearer invalid-token")
         self.assertEqual(raised.exception.status_code, 401)
 
+    def test_cors_rejects_untrusted_browser_origins(self):
+        with TestClient(main.app) as client:
+            response = client.options(
+                "/v1/chat",
+                headers={
+                    "Origin": "https://untrusted.example",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "authorization,content-type",
+                },
+            )
+        self.assertNotIn("access-control-allow-origin", response.headers)
+
+    def test_cors_allows_the_hosted_jane_origin(self):
+        with TestClient(main.app) as client:
+            response = client.options(
+                "/v1/chat",
+                headers={
+                    "Origin": "https://zoi-core.onrender.com",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "authorization,content-type",
+                },
+            )
+        self.assertEqual(
+            response.headers.get("access-control-allow-origin"),
+            "https://zoi-core.onrender.com",
+        )
+
     def test_admin_dashboard_static_page_is_served(self):
         with TestClient(main.app) as client:
             response = client.get("/admin/")
