@@ -19,7 +19,8 @@ This document tracks release preparation, separate from the functional test chec
 - [ ] Create and securely back up a release signing keystore.
 - [ ] Add these GitHub Actions repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
 - [ ] Never commit the keystore or passwords. CI builds an unsigned release APK when signing secrets are absent, and a signed APK when all four are configured.
-- [ ] Verify the current Google Play target API requirement at submission time.
+- [x] Set the app target SDK to Android 16 / API 36, the current Google Play requirement for new apps and updates from 31 August 2026.
+- [ ] Test Android 16 edge-to-edge layout, keyboard, system bars, overlays, and foreground-service behavior on a real Android 16 device.
 - [ ] Set the final package name, version code, and version name.
 - [ ] Build and install a signed release APK, and validate the signed Android App Bundle (AAB) intended for Play Console, not only the debug artifact.
 - [ ] Verify the release build on multiple Android versions and at least one low-memory device.
