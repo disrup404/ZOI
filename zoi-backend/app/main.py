@@ -497,21 +497,6 @@ async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
                 headers={"Retry-After": str(max(1, int(retry_after)))},
             )
         _rate_limit_metrics[f"{bucket}_requests"] += 1
-        # Keep per-instance operational counters populated while Redis enforces
-        # the shared limit across all backend instances.
-        now = time.monotonic()
-        async with _rate_limit_lock:
-            user_events = _rate_limit_events.setdefault(uid, {})
-            events = user_events.setdefault(bucket, [])
-            events[:] = [stamp for stamp in events if now - stamp < window_seconds]
-            events.append(now)
-            if len(_rate_limit_events) > 10000:
-                stale_uids = [
-                    user_id for user_id, buckets in _rate_limit_events.items()
-                    if not any(stamp > now - 120 for stamps in buckets.values() for stamp in stamps)
-                ]
-                for stale_uid in stale_uids[:2000]:
-                    _rate_limit_events.pop(stale_uid, None)
         return
 
     # Local fallback is suitable for development or a single-process preview.
