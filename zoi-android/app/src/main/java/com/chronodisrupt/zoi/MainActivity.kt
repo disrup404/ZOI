@@ -1784,6 +1784,7 @@ private fun JaneChatScreen(
         onDispose {
             onCancelListening()
             cancelPendingChat()
+            onStopSpeaking { }
             ScreenCaptureStore.onCaptured = null
             ScreenCaptureStore.onFailed = null
         }
