@@ -327,6 +327,24 @@ class WakeWordService : Service() {
 
     private fun askJaneCore(message: String) {
         updateNotification("Thinking about your request…")
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            JaneFirebase.ensureGuest { user, error ->
+                if (!serviceActive) return@ensureGuest
+                if (user == null) {
+                    mainHandler.post {
+                        if (serviceActive) {
+                            speakAndResume(
+                                error?.localizedMessage
+                                    ?: "I couldn't restore your Jane account. Open Jane and try again."
+                            )
+                        }
+                    }
+                } else {
+                    askJaneCore(message)
+                }
+            }
+            return
+        }
         val payload = JSONObject()
             .put("message", message)
             .put("history", JSONArray())
