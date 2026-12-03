@@ -506,7 +506,21 @@ private fun JaneAppRoot(
             onListen = onListen,
             onStopListening = onStopListening,
             onStopSpeaking = onStopSpeaking,
-            authUser = authUser!!
+            authUser = authUser!!,
+            onAccountDeleted = {
+                authReady = false
+                authError = ""
+                JaneFirebase.ensureGuest { user, error ->
+                    if (error != null) {
+                        authError = error.localizedMessage
+                            ?: "Account deleted, but Jane couldn't start a new guest session."
+                    } else if (user != null) {
+                        authUser = user
+                        authReady = true
+                        authError = ""
+                    }
+                }
+            }
         )
     } else {
         JaneWelcomeScreen(
@@ -603,7 +617,8 @@ private fun JaneChatScreen(
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
     onStopSpeaking: ((Boolean) -> Unit) -> Unit,
-    authUser: FirebaseUser
+    authUser: FirebaseUser,
+    onAccountDeleted: () -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember {
@@ -1687,13 +1702,7 @@ private fun JaneChatScreen(
                         .remove("chat_sessions_${authUser.uid}")
                         .apply()
                     showAccount = false
-                    JaneFirebase.ensureGuest { guest, error ->
-                        // The root Firebase auth listener updates the active account state.
-                        if (guest == null) {
-                            errorText = error?.localizedMessage
-                                ?: "Account deleted, but Jane couldn't start a new guest session."
-                        }
-                    }
+                    onAccountDeleted()
                 }
             )
         } else if (voiceScreen) {
