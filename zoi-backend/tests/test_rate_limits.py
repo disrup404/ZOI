@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from fastapi import HTTPException
 
@@ -24,6 +25,24 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
             await main.enforce_user_rate_limit("user-a", "chat")
 
         await main.enforce_user_rate_limit("user-b", "chat")
+
+
+    @patch("app.main.id_token.verify_firebase_token", return_value={"admin": True, "sub": "admin-user"})
+    async def test_admin_claim_allows_dashboard_access(self, _verify):
+        uid = await main.require_admin_user("Bearer valid-token")
+        self.assertEqual(uid, "admin-user")
+
+    @patch("app.main.id_token.verify_firebase_token", return_value={"sub": "ordinary-user"})
+    async def test_missing_admin_claim_is_forbidden(self, _verify):
+        with self.assertRaises(HTTPException) as raised:
+            await main.require_admin_user("Bearer valid-token")
+        self.assertEqual(raised.exception.status_code, 403)
+
+    @patch("app.main.id_token.verify_firebase_token", side_effect=ValueError("bad token"))
+    async def test_invalid_admin_token_is_unauthorized(self, _verify):
+        with self.assertRaises(HTTPException) as raised:
+            await main.require_admin_user("Bearer invalid-token")
+        self.assertEqual(raised.exception.status_code, 401)
 
     async def test_chat_and_tts_use_separate_buckets(self):
         for _ in range(20):
