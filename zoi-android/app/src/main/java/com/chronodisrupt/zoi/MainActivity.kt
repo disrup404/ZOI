@@ -1412,14 +1412,16 @@ private fun JaneChatScreen(
                             }
                             messages.add(ChatMessage("assistant", reply))
                             persistCurrentChat()
-                            if (voiceScreen) lastVoiceReply = reply
+                            if (voiceScreen) {
+                                lastVoiceReply = reply
+                                onSpeak(reply) { speaking = it }
+                            }
                             if (screenImageForRequest != null && pendingScreenImage == screenImageForRequest) {
                                 pendingScreenImage = null
                             }
                             if (fileContextForRequest != null && pendingFileContext == fileContextForRequest) {
                                 pendingFileContext = null
                             }
-                            onSpeak(reply) { speaking = it }
                         } catch (_: Exception) {
                             errorText = "Jane returned an unreadable response. Please try again."
                         }
