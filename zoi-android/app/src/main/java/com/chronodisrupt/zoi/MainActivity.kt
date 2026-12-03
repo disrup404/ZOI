@@ -2776,7 +2776,7 @@ private fun JaneVoiceScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose, modifier = Modifier.semantics { contentDescription = "Close voice screen" }) { Text("‹", color = Color(0xFFB8C7DA), fontSize = 30.sp) }
+            TextButton(onClick = onClose, modifier = Modifier.semantics { contentDescription = "Close voice screen" }) { Text("×", color = Color(0xFFB8C7DA), fontSize = 27.sp) }
             Spacer(Modifier.weight(1f))
             Text("JANE VOICE", color = Color(0xFF8D9DB4), fontSize = 10.sp, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
@@ -2834,9 +2834,13 @@ private fun JaneVoiceScreen(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (lastUser.isNotBlank()) {
+                        Text("YOU", color = Color(0xFF8296B2), fontSize = 9.sp,
+                            letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                         Text(lastUser, color = Color(0xFFDAE6F7), fontSize = 14.sp, lineHeight = 20.sp)
                     }
                     if (lastReply.isNotBlank()) {
+                        Text("JANE", color = Color(0xFF75C9FF), fontSize = 9.sp,
+                            letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                         Surface(
                             Modifier.fillMaxWidth().heightIn(max = 220.dp),
                             color = Color(0xFF151F2D), shape = RoundedCornerShape(16.dp)
