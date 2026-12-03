@@ -1497,6 +1497,8 @@ private fun JaneChatScreen(
     }
 
     fun beginAssistantVoiceInput() {
+        showAccount = false
+        drawerScope.launch { drawerState.close() }
         voiceScreen = true
         listening = true
         status = "LISTENING"
