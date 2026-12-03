@@ -18,9 +18,11 @@ This document tracks release preparation, separate from the functional test chec
 
 ## Android release package
 
-- [ ] Create and securely back up a release signing keystore.
+- [ ] Create and securely back up a persistent release signing keystore.
 - [ ] Add these GitHub Actions repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
-- [ ] Never commit the keystore or passwords. CI builds an unsigned release APK when signing secrets are absent, and a signed APK when all four are configured.
+- [x] CI now signs a device-testing APK with the temporary debug certificate when the persistent keystore is absent, verifies the APK signature, and publishes it as `jane-testing-apk`. This certificate is not stable across CI runs, so this artifact is for fresh-install testing only and cannot be relied on for future in-place updates.
+- [x] CI no longer publishes an unsigned APK under the release artifact name or publishes an AAB unless the persistent release keystore is configured.
+- [ ] Never commit the keystore or passwords. Production/release APKs and AABs require all four persistent signing secrets.
 - [x] Set the app target SDK to Android 16 / API 36, the current Google Play requirement for new apps and updates from 31 August 2026.
 - [ ] Test Android 16 edge-to-edge layout, keyboard, system bars, overlays, and foreground-service behavior on a real Android 16 device.
 - [ ] Set the final package name, version code, and version name.
