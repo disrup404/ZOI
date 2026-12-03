@@ -321,7 +321,6 @@ class MainActivity : ComponentActivity() {
                     startVoiceInput = launchedAsAssistant,
                     onSpeak = { text, stateChanged -> speak(text, stateChanged) },
                     onListen = { onText, onError -> startListening(onText, onError) },
-                    onStopListening = { speechRecognizer?.stopListening() },
                     onCancelListening = { cancelListening() },
                     onStopSpeaking = { stateChanged -> stopSpeaking(stateChanged) },
                     onPrefetchSpeech = { text, requestId -> prefetchSpeechChunk(text, requestId) }
@@ -743,12 +742,14 @@ class MainActivity : ComponentActivity() {
                         SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "The speech service is receiving too many requests. Wait a moment."
                         else -> "Speech recognition failed (code $error). Check your connection and speech service."
                     }
+                    releaseSpeechRecognizer(recognitionGeneration, recognizer)
                     onError(message)
                 }
                 override fun onResults(results: Bundle?) {
                     if (recognitionGeneration != speechRecognitionGeneration) return
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val spoken = matches?.firstOrNull()
+                    releaseSpeechRecognizer(recognitionGeneration, recognizer)
                     if (!spoken.isNullOrBlank()) onText(spoken)
                     else onError("I didn't catch that. Try again.")
                 }
@@ -761,8 +762,18 @@ class MainActivity : ComponentActivity() {
             try {
                 recognizer.startListening(intent)
             } catch (e: Exception) {
+                releaseSpeechRecognizer(recognitionGeneration, recognizer)
                 onError("I couldn't start speech recognition: " + (e.localizedMessage ?: "unknown error") + ".")
             }
+        }
+    }
+
+    private fun releaseSpeechRecognizer(generation: Int, recognizer: SpeechRecognizer) {
+        if (generation != speechRecognitionGeneration || speechRecognizer !== recognizer) return
+        speechRecognizer = null
+        try {
+            recognizer.destroy()
+        } catch (_: Exception) {
         }
     }
 
@@ -790,7 +801,6 @@ private fun JaneAppRoot(
     startVoiceInput: Boolean,
     onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
-    onStopListening: () -> Unit,
     onCancelListening: () -> Unit,
     onStopSpeaking: ((Boolean) -> Unit) -> Unit,
     onPrefetchSpeech: (String, Int) -> Unit
@@ -883,7 +893,6 @@ private fun JaneAppRoot(
             startVoiceInput = startVoiceInput && assistantLaunchReady && !assistantLaunchConsumed,
             onSpeak = onSpeak,
             onListen = onListen,
-            onStopListening = onStopListening,
             onCancelListening = onCancelListening,
             onStopSpeaking = onStopSpeaking,
             onPrefetchSpeech = onPrefetchSpeech,
@@ -925,7 +934,6 @@ private fun JaneWelcomeScreen(onContinue: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1001,7 +1009,6 @@ private fun JaneChatScreen(
     startVoiceInput: Boolean,
     onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
-    onStopListening: () -> Unit,
     onCancelListening: () -> Unit,
     onStopSpeaking: ((Boolean) -> Unit) -> Unit,
     onPrefetchSpeech: (String, Int) -> Unit,
@@ -2275,7 +2282,7 @@ private fun JaneChatScreen(
                 },
                 onMicClick = {
                     if (listening) {
-                        onStopListening()
+                        onCancelListening()
                         listening = false
                         status = "SYSTEM ONLINE"
                     } else {
@@ -2299,6 +2306,7 @@ private fun JaneChatScreen(
             ) {
                 TextButton(
                     onClick = { drawerScope.launch { drawerState.open() } },
+                    modifier = Modifier.semantics { contentDescription = "Open navigation menu" },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                 ) {
                     Text("☰", color = Color(0xFFDCE8F7), fontSize = 21.sp)
@@ -2308,7 +2316,8 @@ private fun JaneChatScreen(
                 Box(
                     modifier = Modifier.size(34.dp).clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFFB56BFF), Color(0xFF168BFF))))
-                        .clickable { drawerScope.launch { drawerState.open() } },
+                        .clickable { drawerScope.launch { drawerState.open() } }
+                        .semantics { contentDescription = "Open profile and navigation" },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(profileInitial.toString(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -2649,7 +2658,7 @@ private fun JaneChatScreen(
                     onClick = {
                         onStopSpeaking { speaking = it }
                         if (listening) {
-                            onStopListening()
+                            onCancelListening()
                             listening = false
                             status = "SYSTEM ONLINE"
                         } else {
@@ -2739,7 +2748,7 @@ private fun JaneVoiceScreen(
             Spacer(Modifier.weight(1f))
             Text("JANE VOICE", color = Color(0xFF8D9DB4), fontSize = 10.sp, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClose, modifier = Modifier.semantics { contentDescription = "Close voice screen" }) { Text("×", color = Color(0xFFB8C7DA), fontSize = 25.sp) }
+            Spacer(Modifier.width(48.dp))
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -2809,6 +2818,7 @@ private fun JaneVoiceScreen(
             }
             Spacer(Modifier.height(18.dp))
             Text(stateLabel,
+                modifier = Modifier.semantics { contentDescription = "Voice status: $stateLabel" },
                 color = if (listening) Color(0xFF75C9FF) else Color(0xFF93A4BB),
                 fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
@@ -2828,7 +2838,7 @@ private fun JaneVoiceScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087BFF))
         ) { MicrophoneIcon(active = listening) }
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onSwitchToText) {
+        TextButton(onClick = onSwitchToText, modifier = Modifier.semantics { contentDescription = "Switch to text chat" }) {
             Text("SWITCH TO TEXT", color = Color(0xFF75C9FF), fontSize = 10.sp, letterSpacing = 1.2.sp)
         }
         Text("CLOSE VOICE TO RETURN TO CHAT", color = Color(0xFF56677F),

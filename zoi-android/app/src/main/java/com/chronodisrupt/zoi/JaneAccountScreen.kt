@@ -1,5 +1,6 @@
 package com.chronodisrupt.zoi
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -31,7 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -210,8 +216,8 @@ fun JaneAccountScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     colors = accountFieldColors,
                     trailingIcon = {
-                        TextButton(onClick = { showPassword = !showPassword }) {
-                            Text(if (showPassword) "HIDE" else "SHOW", color = Color(0xFF75C9FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        PasswordVisibilityToggle(visible = showPassword) {
+                            showPassword = !showPassword
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -400,6 +406,36 @@ fun JaneAccountScreen(
                     containerColor = Color(0xFF142337),
                     titleContentColor = Color.White,
                     textContentColor = Color(0xFF9BAABD)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PasswordVisibilityToggle(visible: Boolean, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            contentDescription = if (visible) "Hide password" else "Show password"
+        }
+    ) {
+        Canvas(Modifier.padding(10.dp)) {
+            val eye = Path().apply {
+                moveTo(size.width * 0.06f, size.height * 0.5f)
+                quadraticTo(size.width * 0.5f, size.height * 0.02f, size.width * 0.94f, size.height * 0.5f)
+                quadraticTo(size.width * 0.5f, size.height * 0.98f, size.width * 0.06f, size.height * 0.5f)
+                close()
+            }
+            val tint = Color(0xFF75C9FF)
+            drawPath(eye, tint, style = Stroke(width = 1.7.dp.toPx()))
+            drawCircle(tint, radius = size.minDimension * 0.13f, center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.5f))
+            if (!visible) {
+                drawLine(
+                    tint,
+                    start = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.88f),
+                    end = androidx.compose.ui.geometry.Offset(size.width * 0.88f, size.height * 0.12f),
+                    strokeWidth = 1.8.dp.toPx()
                 )
             }
         }
