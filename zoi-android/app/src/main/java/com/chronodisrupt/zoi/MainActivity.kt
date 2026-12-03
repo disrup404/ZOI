@@ -1018,6 +1018,7 @@ private fun JaneChatScreen(
     var speaking by remember { mutableStateOf(false) }
     var activeChatCall by remember { mutableStateOf<Call?>(null) }
     var chatRequestGeneration by remember { mutableStateOf(0) }
+    var streamingMessageIndex by remember { mutableStateOf(-1) }
     val profileInitial = (authUser.displayName?.firstOrNull() ?: authUser.email?.firstOrNull() ?: if (authUser.isAnonymous) 'G' else '?').uppercaseChar()
     var voiceScreen by remember { mutableStateOf(false) }
     var lastVoiceUser by remember { mutableStateOf("") }
@@ -1435,6 +1436,7 @@ private fun JaneChatScreen(
             .put("mode", selectedMode)
             .put("device_local_datetime", java.time.ZonedDateTime.now().toString())
             .put("device_timezone", java.time.ZoneId.systemDefault().id)
+            .put("stream", true)
         if (screenImageForRequest != null) {
             payload.put("screen_image_base64", screenImageForRequest)
         }
@@ -1468,6 +1470,7 @@ private fun JaneChatScreen(
             .post(requestBody)
             .build()
 
+        streamingMessageIndex = -1
         val requestStartedAt = SystemClock.elapsedRealtime()
         val requestGeneration = ++chatRequestGeneration
         val chatCall = httpClient.newCall(request)
@@ -1478,6 +1481,9 @@ private fun JaneChatScreen(
                 mainHandler.post {
                     if (requestGeneration != chatRequestGeneration) return@post
                     if (activeChatCall === call) activeChatCall = null
+                    if (streamingMessageIndex in messages.indices) messages.removeAt(streamingMessageIndex)
+                    streamingMessageIndex = -1
+                    if (voiceScreen) lastVoiceReply = ""
                     busy = false
                     status = "SYSTEM ONLINE"
                     errorText = "I couldn't reach Jane Core. Check your connection and try again."
@@ -1485,31 +1491,102 @@ private fun JaneChatScreen(
             }
 
             override fun onResponse(call: Call, response: Response) {
-                val responseText = response.body?.string().orEmpty()
+                var responseJson: JSONObject? = null
+                var responseError = ""
+                val responseBody = response.body
+                if (!response.isSuccessful) {
+                    val errorBody = responseBody?.string().orEmpty()
+                    responseError = try {
+                        JSONObject(errorBody).optString("detail", "The request failed.")
+                    } catch (_: Exception) {
+                        "The request failed. HTTP " + response.code
+                    }
+                } else if (response.header("Content-Type").orEmpty().contains("text/event-stream")) {
+                    val source = responseBody?.source()
+                    val streamedText = StringBuilder()
+                    var currentEvent = ""
+                    if (source == null) {
+                        responseError = "Jane returned an empty response stream."
+                    } else {
+                        try {
+                            while (!source.exhausted()) {
+                                val line = source.readUtf8Line() ?: break
+                                when {
+                                    line.startsWith("event:") -> currentEvent = line.substringAfter("event:").trim()
+                                    line.startsWith("data:") -> {
+                                        val dataLine = line.substringAfter("data:").trim()
+                                        if (dataLine.isNotEmpty()) {
+                                            val eventData = try { JSONObject(dataLine) } catch (_: Exception) { null }
+                                            when (currentEvent) {
+                                                "delta" -> {
+                                                    val delta = eventData?.optString("text").orEmpty()
+                                                    if (delta.isNotEmpty()) {
+                                                        streamedText.append(delta)
+                                                        val preview = streamedText.toString()
+                                                        mainHandler.post {
+                                                            if (requestGeneration != chatRequestGeneration) return@post
+                                                            if (streamingMessageIndex < 0) {
+                                                                messages.add(ChatMessage("assistant", preview))
+                                                                streamingMessageIndex = messages.lastIndex
+                                                            } else if (streamingMessageIndex in messages.indices) {
+                                                                messages[streamingMessageIndex] = ChatMessage("assistant", preview)
+                                                            }
+                                                            if (voiceScreen) lastVoiceReply = preview
+                                                        }
+                                                    }
+                                                }
+                                                "final" -> responseJson = eventData
+                                                "error" -> responseError = eventData?.optString(
+                                                    "detail",
+                                                    "Jane's response stream ended unexpectedly."
+                                                ) ?: "Jane's response stream ended unexpectedly."
+                                            }
+                                            currentEvent = ""
+                                            if (responseError.isNotEmpty()) break
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (error: Exception) {
+                            Log.w("JaneNetwork", "chat_stream_read_failed", error)
+                            if (responseError.isEmpty()) {
+                                responseError = "Jane's response stream was interrupted. Please try again."
+                            }
+                        }
+                    }
+                    if (responseJson == null && responseError.isEmpty()) {
+                        responseError = "Jane's response stream ended before the final response arrived."
+                    }
+                } else {
+                    val responseText = responseBody?.string().orEmpty()
+                    responseJson = try { JSONObject(responseText) } catch (_: Exception) { null }
+                    if (responseJson == null) responseError = "Jane returned an unreadable response."
+                }
+
                 Log.i("JaneNetwork", "chat_completed elapsed_ms=${SystemClock.elapsedRealtime() - requestStartedAt} http=${response.code}")
                 mainHandler.post {
                     if (requestGeneration != chatRequestGeneration) return@post
                     if (activeChatCall === call) activeChatCall = null
                     busy = false
                     status = "SYSTEM ONLINE"
-                    if (!response.isSuccessful) {
-                        errorText = try {
-                            JSONObject(responseText).optString("detail", "The request failed.")
-                        } catch (_: Exception) {
-                            "The request failed. HTTP " + response.code
-                        }
+                    if (streamingMessageIndex in messages.indices) messages.removeAt(streamingMessageIndex)
+                    streamingMessageIndex = -1
+                    if (responseError.isNotEmpty()) {
+                        if (voiceScreen) lastVoiceReply = ""
+                        errorText = responseError
                     } else {
                         try {
-                            val responseJson = JSONObject(responseText)
-                            val responseActions = responseJson.optJSONArray("actions")
+                            val finalResponse = responseJson
+                                ?: throw IllegalStateException("Missing final response.")
+                            val responseActions = finalResponse.optJSONArray("actions")
                             val plannedActions = mutableListOf<JSONObject>()
                             if (responseActions != null) {
                                 for (index in 0 until responseActions.length()) {
                                     responseActions.optJSONObject(index)?.let(plannedActions::add)
                                 }
                             }
-                            val legacyAction = responseJson.optJSONObject("action")
-                            val modelReply = responseJson.optString("reply")
+                            val legacyAction = finalResponse.optJSONObject("action")
+                            val modelReply = finalResponse.optString("reply")
                             val reply = when {
                                 plannedActions.size > 1 -> {
                                     pendingTaskActions = plannedActions
@@ -1534,7 +1611,8 @@ private fun JaneChatScreen(
                             if (fileContextForRequest != null && pendingFileContext == fileContextForRequest) {
                                 pendingFileContext = null
                             }
-                        } catch (_: Exception) {
+                        } catch (error: Exception) {
+                            Log.e("JaneNetwork", "chat_response_processing_failed", error)
                             errorText = "Jane returned an unreadable response. Please try again."
                         }
                     }
@@ -1548,6 +1626,9 @@ private fun JaneChatScreen(
         chatRequestGeneration += 1
         activeChatCall?.cancel()
         activeChatCall = null
+        if (streamingMessageIndex in messages.indices) messages.removeAt(streamingMessageIndex)
+        streamingMessageIndex = -1
+        if (voiceScreen) lastVoiceReply = ""
         if (busy) {
             busy = false
             status = "SYSTEM ONLINE"
