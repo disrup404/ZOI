@@ -301,6 +301,8 @@ async def require_firebase_user(
         if not isinstance(uid, str) or not uid:
             raise ValueError("Firebase token has no user subject")
         return uid
+    except HTTPException:
+        raise
     except Exception:
         logger.warning("firebase_auth_rejected")
         raise HTTPException(status_code=401, detail="Your Jane session is invalid or expired. Reopen Jane and try again.")
@@ -366,6 +368,8 @@ async def require_admin_user(
         raise HTTPException(status_code=401, detail="An administrator session is required.")
     try:
         claims = await verify_firebase_claims(token)
+    except HTTPException:
+        raise
     except Exception:
         logger.warning("admin_auth_rejected")
         raise HTTPException(status_code=401, detail="Your administrator session is invalid or expired.")
