@@ -63,6 +63,7 @@ class WakeWordService : Service() {
     @Volatile private var listeningForWakeWord = false
     @Volatile private var serviceActive = false
     private var speechRecognizer: SpeechRecognizer? = null
+    @Volatile private var activeChatCall: Call? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
 
@@ -366,14 +367,18 @@ class WakeWordService : Service() {
             .post(body)
             .build()
 
-        httpClient.newCall(request).enqueue(object : Callback {
+        val call = httpClient.newCall(request)
+        activeChatCall = call
+        call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
+                if (activeChatCall === call) activeChatCall = null
                 mainHandler.post {
                     if (serviceActive) speakAndResume("I couldn't reach Jane Core. Check your internet connection and try again.")
                 }
             }
 
             override fun onResponse(call: Call, response: Response) {
+                if (activeChatCall === call) activeChatCall = null
                 val responseBody = response.body?.string().orEmpty()
                 response.close()
                 mainHandler.post {
@@ -529,6 +534,8 @@ class WakeWordService : Service() {
     override fun onDestroy() {
         isRunning = false
         serviceActive = false
+        activeChatCall?.cancel()
+        activeChatCall = null
         stopWakeWordCapture()
         stopSpeechRecognizer()
         try { keywordStream?.release() } catch (_: Exception) {}
