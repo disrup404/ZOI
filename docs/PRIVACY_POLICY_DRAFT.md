@@ -24,7 +24,8 @@ Information is used to answer requests, perform user-approved device actions, ma
 
 Jane currently relies on:
 - Firebase Authentication and Cloud Firestore for account identity and cloud conversation storage.
-- Render to host Jane Core.\n- A Redis service may be used for short-lived, shared rate-limit timestamps when configured by the operator.
+- Render to host Jane Core.
+- A Redis service may be used for short-lived, shared rate-limit timestamps when configured by the operator.
 - OpenRouter to route AI requests to the configured language model.
 - Microsoft's Edge Read Aloud service through the Edge TTS library to generate spoken replies.
 - The Android device's configured speech-recognition provider for voice transcription.
