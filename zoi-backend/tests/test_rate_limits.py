@@ -180,7 +180,7 @@ class ProtectedRouteTests(unittest.TestCase):
 
     def test_streaming_tts_route_rejects_missing_authentication(self):
         with TestClient(main.app) as client:
-            response = client.get("/v1/tts/stream", params={"text": "Hello"})
+            response = client.post("/v1/tts/stream", json={"text": "Hello"})
         self.assertEqual(response.status_code, 401)
 
     def test_tts_route_rejects_missing_authentication(self):

@@ -11,13 +11,16 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import android.media.MediaPlayer
 import android.media.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import android.content.Context
 import android.net.Uri
@@ -134,10 +137,73 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseUser
 import java.io.IOException
+import java.io.InputStream
 import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+
+private class PostBodyAudioDataSource(
+    private val client: OkHttpClient,
+    private val text: String
+) : DataSource {
+    private var response: okhttp3.Response? = null
+    private var inputStream: InputStream? = null
+    private var currentUri: Uri? = null
+
+    override fun addTransferListener(transferListener: TransferListener) = Unit
+
+    override fun open(dataSpec: DataSpec): Long {
+        currentUri = dataSpec.uri
+        val body = JSONObject().put("text", text).toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url(dataSpec.uri.toString())
+            .post(body)
+            .build()
+        val opened = client.newCall(request).execute()
+        response = opened
+        if (!opened.isSuccessful) {
+            val statusCode = opened.code
+            val detail = opened.body?.string().orEmpty().take(160)
+            opened.close()
+            response = null
+            throw IOException("TTS request failed (HTTP $statusCode): $detail")
+        }
+        inputStream = opened.body?.byteStream()
+            ?: throw IOException("The TTS service returned an empty audio response.")
+        return opened.body?.contentLength() ?: C.LENGTH_UNSET
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        val count = inputStream?.read(buffer, offset, length) ?: return C.RESULT_END_OF_INPUT
+        return if (count == -1) C.RESULT_END_OF_INPUT else count
+    }
+
+    override fun getUri(): Uri? = currentUri
+
+    override fun getResponseHeaders(): Map<String, List<String>> =
+        response?.headers?.toMultimap() ?: emptyMap()
+
+    override fun close() {
+        try {
+            inputStream?.close()
+        } finally {
+            inputStream = null
+            response?.close()
+            response = null
+            currentUri = null
+        }
+    }
+}
+
+private class PostBodyAudioDataSourceFactory(
+    private val client: OkHttpClient,
+    private val text: String
+) : DataSource.Factory {
+    override fun createDataSource(): DataSource = PostBodyAudioDataSource(client, text)
+}
 
 private data class ChatMessage(val role: String, val content: String)
 private data class ChatSession(val id: String, val title: String, val messages: List<ChatMessage>, val updatedAt: Long)
@@ -257,9 +323,6 @@ class MainActivity : ComponentActivity() {
         val chunk = pendingSpeechChunks.removeAt(0)
         val streamStartedAt = SystemClock.elapsedRealtime()
         val streamUri = Uri.parse("$API_BASE_URL/v1/tts/stream")
-            .buildUpon()
-            .appendQueryParameter("text", chunk)
-            .build()
 
         mainHandler.post {
             if (generation != speechGeneration || isFinishing || isDestroyed) return@post
@@ -268,9 +331,9 @@ class MainActivity : ComponentActivity() {
                 val lowLatencyLoadControl = DefaultLoadControl.Builder()
                     .setBufferDurationsMs(500, 10000, 150, 500)
                     .build()
-                val authenticatedDataSource = OkHttpDataSource.Factory(httpClient)
+                val postBodyDataSource = PostBodyAudioDataSourceFactory(httpClient, chunk)
                 val player = ExoPlayer.Builder(this@MainActivity)
-                    .setMediaSourceFactory(DefaultMediaSourceFactory(authenticatedDataSource))
+                    .setMediaSourceFactory(DefaultMediaSourceFactory(postBodyDataSource))
                     .setLoadControl(lowLatencyLoadControl)
                     .build()
                 streamPlayer = player

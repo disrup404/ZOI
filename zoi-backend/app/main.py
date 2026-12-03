@@ -618,9 +618,9 @@ async def health(request: Request):
     }
 
 
-@app.get("/v1/tts/stream")
+@app.post("/v1/tts/stream")
 async def text_to_speech_stream(
-    text: str,
+    payload: TTSRequest,
     _authenticated_uid: str = Depends(require_tts_rate_limit),
 ):
     """Stream Microsoft's Edge TTS audio chunks as soon as they are generated.
@@ -628,7 +628,7 @@ async def text_to_speech_stream(
     Android's MediaPlayer can consume this HTTP audio stream directly, avoiding
     the previous full-download, cache-to-disk, then playback sequence.
     """
-    clean_text = text.strip()
+    clean_text = payload.text.strip()
     if not clean_text:
         raise HTTPException(status_code=422, detail="Speech text cannot be empty.")
     if len(clean_text) > 3000:
