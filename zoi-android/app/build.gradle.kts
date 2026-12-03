@@ -23,7 +23,7 @@ android {
     defaultConfig {
         applicationId = "com.chronodisrupt.zoi"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 4
         versionName = "0.4.0"
         ndk {
