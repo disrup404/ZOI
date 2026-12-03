@@ -559,6 +559,9 @@ private fun JaneAppRoot(
     var authUser by remember { mutableStateOf(auth.currentUser) }
     var authReady by remember { mutableStateOf(auth.currentUser != null) }
     var authError by remember { mutableStateOf("") }
+    // A system-assistant launch should auto-open voice only for the first
+    // authenticated session, not again after a later account switch.
+    var assistantLaunchUid by remember { mutableStateOf(auth.currentUser?.uid) }
     var introCompleted by remember {
         mutableStateOf(preferences.getBoolean("intro_completed", false))
     }
@@ -577,6 +580,12 @@ private fun JaneAppRoot(
         }
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
+    }
+
+    LaunchedEffect(authUser?.uid) {
+        if (assistantLaunchUid == null && authUser != null) {
+            assistantLaunchUid = authUser.uid
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -624,7 +633,7 @@ private fun JaneAppRoot(
     } else if (introCompleted) {
         androidx.compose.runtime.key(authUser!!.uid) {
         JaneChatScreen(
-            startVoiceInput = startVoiceInput,
+            startVoiceInput = startVoiceInput && authUser!!.uid == assistantLaunchUid,
             onSpeak = onSpeak,
             onListen = onListen,
             onStopListening = onStopListening,
