@@ -2095,7 +2095,7 @@ private fun JaneChatScreen(
             }
 
             val chatListState = rememberLazyListState()
-            LaunchedEffect(messages.size, busy) {
+            LaunchedEffect(messages.size, busy, messages.lastOrNull()?.content) {
                 withFrameNanos { }
                 val lastItem = chatListState.layoutInfo.totalItemsCount - 1
                 if (lastItem >= 0) chatListState.animateScrollToItem(lastItem)
