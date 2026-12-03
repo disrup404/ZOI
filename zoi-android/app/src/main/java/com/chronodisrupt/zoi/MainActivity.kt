@@ -2907,7 +2907,13 @@ private fun RobotCompanion(listening: Boolean, thinking: Boolean) {
     )
 
     Canvas(
-        modifier = Modifier.size(width = 190.dp, height = 198.dp)
+        modifier = Modifier.size(width = 190.dp, height = 198.dp).semantics {
+            contentDescription = when {
+                thinking -> "Jane robot companion, thinking"
+                listening -> "Jane robot companion, listening"
+                else -> "Jane robot companion"
+            }
+        }
     ) {
         val sx = size.width / 190f
         val sy = size.height / 198f
