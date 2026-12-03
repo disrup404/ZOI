@@ -19,7 +19,7 @@ services:
       - key: FIREBASE_PROJECT_ID
         value: jane-a599a
       - key: FIREBASE_APP_ID
-        sync: false
+        value: 1:1065218592714:android:a39341a28e28a14fa10933
       - key: FIREBASE_APP_CHECK_REQUIRED
         value: "false"
       - key: FIREBASE_WEB_API_KEY
