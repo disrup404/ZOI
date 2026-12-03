@@ -428,7 +428,24 @@ if count >= tonumber(ARGV[1]) then
 end
 redis.call('ZADD', KEYS[1], now_ms, ARGV[3])
 redis.call('PEXPIRE', KEYS[1], window_ms)
+redis.call('ZADD', KEYS[2], now_ms, ARGV[5] .. ':' .. ARGV[3])
+redis.call('PEXPIRE', KEYS[2], window_ms)
+if ARGV[4] ~= 'admin' then
+    redis.call('ZADD', KEYS[3], now_ms, ARGV[5])
+    redis.call('PEXPIRE', KEYS[3], window_ms)
+end
 return {1, 0}
+"""
+REDIS_OVERVIEW_SCRIPT = """
+local now = redis.call('TIME')
+local now_ms = (tonumber(now[1]) * 1000) + math.floor(tonumber(now[2]) / 1000)
+local cutoff = now_ms - tonumber(ARGV[1])
+local counts = {}
+for index = 1, 4 do
+    redis.call('ZREMRANGEBYSCORE', KEYS[index], '-inf', cutoff)
+    counts[index] = redis.call('ZCARD', KEYS[index])
+end
+return counts
 """
 RATE_LIMITS = {
     "chat": (20, 60.0),
@@ -450,11 +467,15 @@ async def enforce_user_rate_limit(uid: str, bucket: str) -> None:
         try:
             allowed, retry_after = await _redis_rate_limit_client.eval(
                 REDIS_RATE_LIMIT_SCRIPT,
-                1,
+                3,
                 key,
+                f"jane:metrics:requests:{bucket}",
+                "jane:metrics:active-accounts",
                 limit,
                 int(window_seconds * 1000),
                 secrets.token_hex(12),
+                bucket,
+                uid,
             )
         except RedisError:
             logger.exception("shared_rate_limit_store_failed bucket=%s", bucket)
@@ -621,22 +642,41 @@ async def admin_config():
 @app.get("/v1/admin/overview")
 async def admin_overview(admin_uid: str = Depends(require_admin_user)):
     started_at = getattr(app.state, "started_at", None)
-    now = time.monotonic()
-    active_users = recent_chat = recent_tts = recent_admin = 0
-    for buckets in _rate_limit_events.values():
-        active = False
-        for bucket, stamps in buckets.items():
-            recent = [stamp for stamp in stamps if now - stamp < 60.0]
-            if bucket == "chat" and recent:
-                active = True
-                recent_chat += len(recent)
-            elif bucket == "tts" and recent:
-                active = True
-                recent_tts += len(recent)
-            elif bucket == "admin" and recent:
-                recent_admin += len(recent)
-        if active:
-            active_users += 1
+    if _redis_rate_limit_client is not None:
+        try:
+            counts = await _redis_rate_limit_client.eval(
+                REDIS_OVERVIEW_SCRIPT,
+                4,
+                "jane:metrics:requests:chat",
+                "jane:metrics:requests:tts",
+                "jane:metrics:requests:admin",
+                "jane:metrics:active-accounts",
+                60000,
+            )
+            recent_chat, recent_tts, recent_admin, active_users = [int(value) for value in counts]
+        except Exception:
+            logger.exception("admin_redis_metrics_failed")
+            raise HTTPException(
+                status_code=503,
+                detail="Jane's shared operations metrics are temporarily unavailable.",
+            )
+    else:
+        now = time.monotonic()
+        active_users = recent_chat = recent_tts = recent_admin = 0
+        for buckets in _rate_limit_events.values():
+            active = False
+            for bucket, stamps in buckets.items():
+                recent = [stamp for stamp in stamps if now - stamp < 60.0]
+                if bucket == "chat" and recent:
+                    active = True
+                    recent_chat += len(recent)
+                elif bucket == "tts" and recent:
+                    active = True
+                    recent_tts += len(recent)
+                elif bucket == "admin" and recent:
+                    recent_admin += len(recent)
+            if active:
+                active_users += 1
     return {
         "uptime_seconds": round(time.time() - started_at, 1) if started_at else None,
         "rate_limit_backend": getattr(app.state, "rate_limit_backend", "process-local"),
@@ -653,7 +693,6 @@ async def admin_overview(admin_uid: str = Depends(require_admin_user)):
         "firebase_admin_configured": bool(os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()),
         "admin_uid": admin_uid,
     }
-
 
 @app.get("/v1/admin/users")
 async def admin_list_users(

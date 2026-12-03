@@ -285,10 +285,14 @@ class SharedRateLimitTests(unittest.IsolatedAsyncioTestCase):
         fake = FakeRedis()
         with patch.object(main, "_redis_rate_limit_client", fake):
             await main.enforce_user_rate_limit("user-redis", "chat")
-        self.assertEqual(fake.args[1], 1)
+        self.assertEqual(fake.args[1], 3)
         self.assertEqual(fake.args[2], "jane:rate-limit:chat:user-redis")
-        self.assertEqual(fake.args[3], 20)
-        self.assertEqual(fake.args[4], 60000)
+        self.assertEqual(fake.args[3], "jane:metrics:requests:chat")
+        self.assertEqual(fake.args[4], "jane:metrics:active-accounts")
+        self.assertEqual(fake.args[5], 20)
+        self.assertEqual(fake.args[6], 60000)
+        self.assertEqual(fake.args[8], "chat")
+        self.assertEqual(fake.args[9], "user-redis")
 
     async def test_redis_backend_returns_retry_after_when_limited(self):
         class FakeRedis:
@@ -310,3 +314,20 @@ class SharedRateLimitTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException) as raised:
                 await main.enforce_user_rate_limit("user-redis", "chat")
         self.assertEqual(raised.exception.status_code, 503)
+
+    async def test_redis_overview_returns_shared_recent_metrics(self):
+        class FakeRedis:
+            async def eval(self, *args):
+                self.args = args
+                return [2, 3, 1, 4]
+
+        fake = FakeRedis()
+        with patch.object(main, "_redis_rate_limit_client", fake):
+            with patch.object(main, "require_admin_user", return_value="admin-user"):
+                overview = await main.admin_overview("admin-user")
+        self.assertEqual(overview["chat_requests_last_minute"], 2)
+        self.assertEqual(overview["tts_requests_last_minute"], 3)
+        self.assertEqual(overview["admin_requests_last_minute"], 1)
+        self.assertEqual(overview["active_accounts_last_minute"], 4)
+        self.assertEqual(fake.args[1], 4)
+
