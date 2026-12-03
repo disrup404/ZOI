@@ -788,6 +788,9 @@ private fun JaneChatScreen(
         }
     }
 
+    var wakeWordActive by remember { mutableStateOf(WakeWordService.isRunning) }
+    var overlayActive by remember { mutableStateOf(FloatingRobotService.isRunning) }
+
     // Some Android/OEM Settings screens do not reliably deliver a useful
     // activity result when the user changes notification-listener access.
     // Recheck both system permissions whenever Jane returns to the foreground.
@@ -820,8 +823,6 @@ private fun JaneChatScreen(
         activity?.lifecycle?.addObserver(observer)
         onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
-    var wakeWordActive by remember { mutableStateOf(WakeWordService.isRunning) }
-    var overlayActive by remember { mutableStateOf(FloatingRobotService.isRunning) }
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
