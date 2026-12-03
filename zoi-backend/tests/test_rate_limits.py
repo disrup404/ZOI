@@ -1,6 +1,8 @@
 import unittest
 import time
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+
+from redis.exceptions import RedisError
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -27,6 +29,31 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
             await main.enforce_user_rate_limit("user-a", "chat")
 
         await main.enforce_user_rate_limit("user-b", "chat")
+
+    async def test_redis_rate_limit_records_per_instance_metrics(self):
+        redis_client = AsyncMock()
+        redis_client.eval.return_value = [1, 0]
+        with patch.object(main, "_redis_rate_limit_client", redis_client):
+            await main.enforce_user_rate_limit("redis-user", "chat")
+        redis_client.eval.assert_awaited_once()
+        self.assertEqual(len(main._rate_limit_events["redis-user"]["chat"]), 1)
+
+    async def test_redis_rate_limit_returns_429_with_retry_after(self):
+        redis_client = AsyncMock()
+        redis_client.eval.return_value = [0, 12]
+        with patch.object(main, "_redis_rate_limit_client", redis_client):
+            with self.assertRaises(HTTPException) as raised:
+                await main.enforce_user_rate_limit("redis-user", "chat")
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertEqual(raised.exception.headers["Retry-After"], "12")
+
+    async def test_redis_failure_fails_closed(self):
+        redis_client = AsyncMock()
+        redis_client.eval.side_effect = RedisError("redis unavailable")
+        with patch.object(main, "_redis_rate_limit_client", redis_client):
+            with self.assertRaises(HTTPException) as raised:
+                await main.enforce_user_rate_limit("redis-user", "chat")
+        self.assertEqual(raised.exception.status_code, 503)
 
 
     async def test_chat_auth_requires_bearer_token(self):
