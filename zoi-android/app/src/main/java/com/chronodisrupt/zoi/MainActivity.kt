@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var speechRecognizer: SpeechRecognizer? = null
+    private var speechRecognitionGeneration = 0
     private var mediaPlayer: MediaPlayer? = null
     private var streamPlayer: ExoPlayer? = null
     @Volatile private var bufferedSpeechCall: Call? = null
@@ -204,6 +205,7 @@ class MainActivity : ComponentActivity() {
                     onSpeak = { text, stateChanged -> speak(text, stateChanged) },
                     onListen = { onText, onError -> startListening(onText, onError) },
                     onStopListening = { speechRecognizer?.stopListening() },
+                    onCancelListening = { cancelListening() },
                     onStopSpeaking = { stateChanged -> stopSpeaking(stateChanged) }
                 )
             }
@@ -370,6 +372,13 @@ class MainActivity : ComponentActivity() {
         releaseCurrentPlayer()
     }
 
+    private fun cancelListening() {
+        speechRecognitionGeneration += 1
+        speechRecognizer?.cancel()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+    }
+
     private fun startListening(onText: (String) -> Unit, onError: (String) -> Unit) {
         // A user can leave Jane open long enough for Render's free instance to sleep.
         // Warm it as soon as voice input begins, while the user is speaking.
@@ -378,6 +387,8 @@ class MainActivity : ComponentActivity() {
             onError("Speech recognition isn't available on this phone. Check that a speech recognition service is installed.")
             return
         }
+        speechRecognitionGeneration += 1
+        val recognitionGeneration = speechRecognitionGeneration
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
             recognizer.setRecognitionListener(object : RecognitionListener {
@@ -389,6 +400,7 @@ class MainActivity : ComponentActivity() {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onError(error: Int) {
+                    if (recognitionGeneration != speechRecognitionGeneration) return
                     val message = when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "The microphone audio failed. Check the microphone and try again."
                         SpeechRecognizer.ERROR_CLIENT -> "The phone's speech recognizer stopped unexpectedly. Try the microphone again."
@@ -405,6 +417,7 @@ class MainActivity : ComponentActivity() {
                     onError(message)
                 }
                 override fun onResults(results: Bundle?) {
+                    if (recognitionGeneration != speechRecognitionGeneration) return
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val spoken = matches?.firstOrNull()
                     if (!spoken.isNullOrBlank()) onText(spoken)
@@ -445,6 +458,7 @@ private fun JaneAppRoot(
     onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
+    onCancelListening: () -> Unit,
     onStopSpeaking: ((Boolean) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
@@ -523,6 +537,7 @@ private fun JaneAppRoot(
             onSpeak = onSpeak,
             onListen = onListen,
             onStopListening = onStopListening,
+            onCancelListening = onCancelListening,
             onStopSpeaking = onStopSpeaking,
             authUser = authUser!!,
             onAccountDeleted = {
@@ -634,6 +649,7 @@ private fun JaneChatScreen(
     onSpeak: (String, (Boolean) -> Unit) -> Unit,
     onListen: ((String) -> Unit, (String) -> Unit) -> Unit,
     onStopListening: () -> Unit,
+    onCancelListening: () -> Unit,
     onStopSpeaking: ((Boolean) -> Unit) -> Unit,
     authUser: FirebaseUser,
     onAccountDeleted: () -> Unit
@@ -1507,7 +1523,7 @@ private fun JaneChatScreen(
     }
 
     fun requestAssistantVoiceInput() {
-        if (listening) onStopListening()
+        if (listening) onCancelListening()
         listening = false
         if (busy) cancelPendingChat()
         onStopSpeaking { speaking = it }
@@ -1532,7 +1548,7 @@ private fun JaneChatScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            onStopListening()
+            onCancelListening()
             ScreenCaptureStore.onCaptured = null
             ScreenCaptureStore.onFailed = null
         }
@@ -1735,7 +1751,7 @@ private fun JaneChatScreen(
                 errorMessage = errorText,
                 onSwitchToText = {
                     cancelPendingChat()
-                    if (listening) onStopListening()
+                    if (listening) onCancelListening()
                     onStopSpeaking { speaking = it }
                     listening = false
                     voiceScreen = false
