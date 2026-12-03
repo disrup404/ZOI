@@ -215,6 +215,13 @@ private class FloatingRobotView(
     private var dragging = false
     private val touchSlop = 8 * density
 
+    init {
+        contentDescription = "Jane floating assistant. Double tap to open Jane, or drag to move."
+        isClickable = true
+        isFocusable = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
@@ -342,9 +349,19 @@ private class FloatingRobotView(
                 }
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!moved) onTap() else onDragEnd()
-                performClick()
+            MotionEvent.ACTION_UP -> {
+                if (!moved) {
+                    performClick()
+                    onTap()
+                } else {
+                    onDragEnd()
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (dragging) onDragEnd()
+                moved = false
+                dragging = false
                 return true
             }
         }
