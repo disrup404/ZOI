@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from app import main
 
@@ -43,6 +44,12 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as raised:
             await main.require_admin_user("Bearer invalid-token")
         self.assertEqual(raised.exception.status_code, 401)
+
+    def test_admin_dashboard_static_page_is_served(self):
+        with TestClient(main.app) as client:
+            response = client.get("/admin/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Administrator sign in", response.text)
 
     async def test_chat_and_tts_use_separate_buckets(self):
         for _ in range(20):
