@@ -481,21 +481,19 @@ class WakeWordService : Service() {
                 if (appName.isBlank()) {
                     "Tell me which app to open."
                 } else {
-                    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                    val matches = packageManager.queryIntentActivities(launcherIntent, 0)
-                        .filter { it.loadLabel(packageManager).toString().contains(appName, ignoreCase = true) }
-                    when {
-                        matches.isEmpty() -> "I couldn't find an installed app called $appName."
-                        matches.size > 1 -> "I found several apps matching $appName. Open Jane and choose the one you meant."
-                        else -> {
-                            val packageName = matches.first().activityInfo.packageName
-                            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                    when (val lookup = findLaunchableApp(packageManager, appName)) {
+                        is AppLaunchLookup.Found -> {
+                            val launchIntent = packageManager.getLaunchIntentForPackage(lookup.app.packageName)
                             if (launchIntent == null) {
-                                "Android didn't provide a launch action for $appName."
+                                "Android didn't provide a launch action for ${lookup.app.label}."
                             } else {
-                                launchWakeWordActivity(launchIntent, "Opening $appName.")
+                                launchWakeWordActivity(launchIntent, "Opening ${lookup.app.label}.")
                             }
                         }
+                        is AppLaunchLookup.Ambiguous ->
+                            "I found several apps matching $appName. Open Jane and choose the one you meant."
+                        AppLaunchLookup.NotFound ->
+                            "I couldn't find an installed app called $appName."
                     }
                 }
             }
