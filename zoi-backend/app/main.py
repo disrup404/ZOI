@@ -273,6 +273,32 @@ DEVICE_TOOLS = [
 ]
 
 
+async def require_firebase_user(
+    authorization: str | None = Header(default=None),
+) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
+
+    token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
+
+    try:
+        claims = await asyncio.to_thread(
+            id_token.verify_firebase_token,
+            token,
+            _firebase_auth_request,
+            audience=FIREBASE_PROJECT_ID,
+        )
+        uid = claims.get("sub")
+        if not isinstance(uid, str) or not uid:
+            raise ValueError("Firebase token has no user subject")
+        return uid
+    except Exception:
+        logger.warning("firebase_auth_rejected")
+        raise HTTPException(status_code=401, detail="Your Jane session is invalid or expired. Reopen Jane and try again.")
+
+
 _rate_limit_lock = asyncio.Lock()
 _rate_limit_events: dict[str, dict[str, list[float]]] = {}
 RATE_LIMITS = {
@@ -319,32 +345,6 @@ async def require_tts_rate_limit(
 ) -> str:
     await enforce_user_rate_limit(uid, "tts")
     return uid
-
-
-async def require_firebase_user(
-    authorization: str | None = Header(default=None),
-) -> str:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
-
-    token = authorization[7:].strip()
-    if not token:
-        raise HTTPException(status_code=401, detail="A valid Jane account session is required.")
-
-    try:
-        claims = await asyncio.to_thread(
-            id_token.verify_firebase_token,
-            token,
-            _firebase_auth_request,
-            audience=FIREBASE_PROJECT_ID,
-        )
-        uid = claims.get("sub")
-        if not isinstance(uid, str) or not uid:
-            raise ValueError("Firebase token has no user subject")
-        return uid
-    except Exception:
-        logger.warning("firebase_auth_rejected")
-        raise HTTPException(status_code=401, detail="Your Jane session is invalid or expired. Reopen Jane and try again.")
 
 @app.get("/")
 async def root():
