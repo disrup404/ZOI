@@ -1174,6 +1174,7 @@ private fun JaneChatScreen(
     }
 
     fun startNewChat() {
+        cancelPendingChat()
         persistCurrentChat()
         activeChatId = UUID.randomUUID().toString()
         messages.clear()
@@ -1187,6 +1188,7 @@ private fun JaneChatScreen(
     }
 
     fun openSavedChat(session: ChatSession) {
+        cancelPendingChat()
         activeChatId = session.id
         messages.clear()
         messages.addAll(session.messages)
@@ -1710,6 +1712,7 @@ private fun JaneChatScreen(
     DisposableEffect(Unit) {
         onDispose {
             onCancelListening()
+            cancelPendingChat()
             ScreenCaptureStore.onCaptured = null
             ScreenCaptureStore.onFailed = null
         }
