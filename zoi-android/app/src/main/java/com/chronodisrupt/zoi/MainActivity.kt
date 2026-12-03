@@ -58,6 +58,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -1711,7 +1712,9 @@ private fun JaneChatScreen(
             )
         } else {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
+            modifier = Modifier.fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .imePadding()
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 3.dp),
