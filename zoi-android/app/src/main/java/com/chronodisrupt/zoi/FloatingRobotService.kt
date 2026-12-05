@@ -69,7 +69,7 @@ class FloatingRobotService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Jane overlay is active")
-            .setContentText("Your animated companion is moving on screen. Tap it to open Jane.")
+            .setContentText("Your animated companion is ready. Tap it to talk to Jane.")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Turn off", stopIntent).build())
             .build()
@@ -115,6 +115,7 @@ class FloatingRobotService : Service() {
             onTap = {
                 startActivity(Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(MainActivity.EXTRA_LAUNCHED_AS_ASSISTANT, true)
                 })
             },
             onDragStart = { userDragging = true; cancelWander() },
@@ -216,7 +217,7 @@ private class FloatingRobotView(
     private val touchSlop = 8 * density
 
     init {
-        contentDescription = "Jane floating assistant. Double tap to open Jane, or drag to move."
+        contentDescription = "Jane floating assistant. Tap to start a voice interaction, or drag to move."
         isClickable = true
         isFocusable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
