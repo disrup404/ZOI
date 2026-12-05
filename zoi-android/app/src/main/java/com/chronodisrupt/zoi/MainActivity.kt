@@ -887,10 +887,21 @@ private fun JaneAppRoot(
                 }
             }
         }
+    } else if (introCompleted && authUser != null && !authUser!!.isAnonymous && !authUser!!.isEmailVerified) {
+        JaneAccountScreen(
+            user = authUser!!,
+            onBack = { },
+            onAccountChanged = {
+                auth.currentUser?.reload()?.addOnCompleteListener {
+                    authUser = auth.currentUser
+                }
+            },
+            onAccountDeleted = { authUser = auth.currentUser }
+        )
     } else if (introCompleted) {
         androidx.compose.runtime.key(authUser!!.uid) {
             JaneChatScreen(
-            startVoiceInput = startVoiceInput && assistantLaunchReady && !assistantLaunchConsumed,
+            startVoiceInput = startVoiceInput && assistantLaunchReady,
             onSpeak = onSpeak,
             onListen = onListen,
             onCancelListening = onCancelListening,
@@ -1321,7 +1332,7 @@ private fun JaneChatScreen(
     var voiceScreen by remember { mutableStateOf(false) }
     var lastVoiceUser by remember { mutableStateOf("") }
     var lastVoiceReply by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("SYSTEM ONLINE") }
+    var status by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf("") }
     var pendingTaskActions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var taskStepIndex by remember { mutableStateOf(0) }
@@ -1666,22 +1677,43 @@ private fun JaneChatScreen(
                         val intent = Intent(Intent.ACTION_INSERT)
                             .setData(CalendarContract.Events.CONTENT_URI)
                             .putExtra(CalendarContract.Events.TITLE, title)
-                        val startAt = args.optString("start_at")
-                        val endAt = args.optString("end_at")
-                        if (startAt.isNotBlank()) {
-                            val startMillis = java.time.LocalDateTime.parse(startAt)
-                                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                            intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
-                            if (endAt.isNotBlank()) {
-                                val endMillis = java.time.LocalDateTime.parse(endAt)
-                                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                                intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+                        fun parseEventTime(raw: String): Long? {
+                            val value = raw.trim()
+                            if (value.isBlank()) return null
+                            val zone = java.time.ZoneId.systemDefault()
+                            return try {
+                                java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli()
+                            } catch (_: Exception) {
+                                try {
+                                    java.time.Instant.parse(value).toEpochMilli()
+                                } catch (_: Exception) {
+                                    try {
+                                        java.time.LocalDateTime.parse(value).atZone(zone).toInstant().toEpochMilli()
+                                    } catch (_: Exception) {
+                                        try {
+                                            java.time.LocalDate.parse(value).atStartOfDay(zone).toInstant().toEpochMilli()
+                                        } catch (_: Exception) { null }
+                                    }
+                                }
                             }
                         }
-                        if (args.has("location")) intent.putExtra(CalendarContract.Events.EVENT_LOCATION, args.optString("location"))
-                        if (args.has("description")) intent.putExtra(CalendarContract.Events.DESCRIPTION, args.optString("description"))
+                        val startAt = args.optString("start_at")
+                        val endAt = args.optString("end_at")
+                        val startMillis = parseEventTime(startAt)
+                        val endMillis = parseEventTime(endAt)
+                        if (startMillis != null) {
+                            intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+                        }
+                        if (endMillis != null) {
+                            intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+                        }
+                        val location = args.optString("location").trim()
+                        val description = args.optString("description").trim()
+                        if (location.isNotBlank()) intent.putExtra(CalendarContract.Events.EVENT_LOCATION, location)
+                        if (description.isNotBlank()) intent.putExtra(CalendarContract.Events.DESCRIPTION, description)
+                        intent.putExtra(CalendarContract.Events.AVAILABILITY, CalendarContract.Events.AVAILABILITY_BUSY)
                         context.startActivity(intent)
-                        "Opening your calendar with “$title” prefilled. Review the details and save it there."
+                        "Opening your calendar event editor with the details I could prepare. Review them and save the event there."
                     } catch (_: Exception) {
                         "I couldn't open the calendar event editor. Check the date and time and try again."
                     }
@@ -1795,7 +1827,7 @@ private fun JaneChatScreen(
                     streamingMessageIndex = -1
                     if (voiceScreen) lastVoiceReply = ""
                     busy = false
-                    status = "SYSTEM ONLINE"
+                    status = ""
                     errorText = "I couldn't reach Jane Core. Check your connection and try again."
                 }
             }
@@ -1894,7 +1926,7 @@ private fun JaneChatScreen(
                     if (requestGeneration != chatRequestGeneration) return@post
                     if (activeChatCall === call) activeChatCall = null
                     busy = false
-                    status = "SYSTEM ONLINE"
+                    status = ""
                     if (streamingMessageIndex in messages.indices) messages.removeAt(streamingMessageIndex)
                     streamingMessageIndex = -1
                     if (responseError.isNotEmpty()) {
@@ -1968,7 +2000,7 @@ private fun JaneChatScreen(
         if (voiceScreen) lastVoiceReply = ""
         if (busy) {
             busy = false
-            status = "SYSTEM ONLINE"
+            status = ""
         }
     }
 
@@ -2270,7 +2302,7 @@ private fun JaneChatScreen(
                     onStopSpeaking { speaking = it }
                     listening = false
                     voiceScreen = false
-                    status = "SYSTEM ONLINE"
+                    status = ""
                 },
                 onClose = {
                     cancelPendingChat()
@@ -2284,7 +2316,7 @@ private fun JaneChatScreen(
                     if (listening) {
                         onCancelListening()
                         listening = false
-                        status = "SYSTEM ONLINE"
+                        status = ""
                     } else {
                         if (busy) cancelPendingChat()
                         onStopSpeaking { speaking = it }
@@ -2323,9 +2355,6 @@ private fun JaneChatScreen(
                     Text(profileInitial.toString(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(6.dp).background(if (busy) Color(0xFF62C8FF) else Color(0xFF5DE0BD), CircleShape))
-                Spacer(Modifier.width(7.dp))
-                Text(status, color = Color(0xFF8291A3), fontSize = 9.sp, letterSpacing = 1.sp)
             }
             if (pendingTaskActions.isNotEmpty()) {
                 Surface(
