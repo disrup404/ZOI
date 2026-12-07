@@ -25,7 +25,7 @@ This document tracks release preparation, separate from the functional test chec
 - [ ] Never commit the keystore or passwords. Production/release APKs and AABs require all four persistent signing secrets.
 - [x] Set the app target SDK to Android 16 / API 36, the current Google Play requirement for new apps and updates from 31 August 2026.
 - [ ] Test Android 16 edge-to-edge layout, keyboard, system bars, overlays, and foreground-service behavior on a real Android 16 device.
-- [x] Set the canonical Android package name to `com.chronodisrup.zoi` in Gradle, Kotlin source packages, manifest component references, voice-interaction metadata, and the checked-in Google Services package selector. The Firebase Android app registration and OAuth Android client still need to be recreated/updated for this package and the permanent signing certificate; replace `google-services.json` with the newly downloaded file before release.
+- [x] Set the canonical Android package name to `com.chronodisrup.zoi` in Gradle, Kotlin source packages, manifest component references, the ACTION_ASSIST activity entry point, and the checked-in Google Services package selector. The Firebase Android app registration and OAuth Android client still need to be recreated/updated for this package and the permanent signing certificate; replace `google-services.json` with the newly downloaded file before release.
 - [ ] Build and install a signed release APK, and validate the signed Android App Bundle (AAB) intended for Play Console, not only the debug artifact.
 - [ ] Verify the release build on multiple Android versions and at least one low-memory device.
 - [ ] Confirm wake-word and overlay foreground-service declarations comply with current Android and Play policies.
