@@ -10,10 +10,10 @@ The downloaded AAR and model files are generated build inputs and are intentiona
 
 ## Runtime behaviour
 
-- The user explicitly enables wake-word listening from the visible Jane app.
+- The user explicitly enables wake-word listening from the visible Jane app. The single keyword is `JANE`, and it should be detected within natural phrases such as "Hey Jane" or "Jane, open WhatsApp".
 - Android displays an ongoing microphone foreground-service notification with a stop action.
 - Audio used for the wake phrase is processed on-device. It is not uploaded to Jane Core.
-- After "Hello Jane" is detected, Android speech recognition captures the following request. The transcript is sent to the existing Jane Core endpoint and its response is spoken with the phone's installed TTS voice.
+- After "Jane" is detected, Android speech recognition captures the following request. The transcript is sent to the existing Jane Core endpoint and its response is spoken with the phone's installed TTS voice.
 - The user can stop wake-word listening from the persistent notification.
 
 ## Android limitations
