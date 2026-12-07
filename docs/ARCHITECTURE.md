@@ -1,331 +1,54 @@
-# ZOI — System Architecture
-
-Version: 0.2
-Date: 2026-11-17
-Status: Initial product architecture
-
-## 1. Product definition
-
-Zoi is a voice-first personal AI companion with an interactive
-robotic character.
-
-It helps users communicate naturally, obtain information,
-manage personal activities and perform approved actions on
-their Android devices.
-
-Zoi also provides responsible emotional support when requested.
-
-Zoi is not a licensed therapist, diagnostic tool or emergency
-service.
-
-## 2. Product principles
-
-- Voice-first, with text as an alternative.
-- Natural, concise communication.
-- Useful actions rather than conversation alone.
-- Context-aware assistance.
-- Optional, consent-based memory.
-- A recognisable and expressive personality.
-- Humour when appropriate.
-- Transparent permissions and action execution.
-- Privacy and safety by design.
-
-## 3. High-level architecture
-
-Zoi consists of two primary systems.
-
-### A. Zoi Companion
-
-The Android application is responsible for:
-- Floating robotic character.
-- Character animation.
-- Voice input and output.
-- Text conversation interface.
-- Device integrations.
-- Permission management.
-- Action execution and feedback.
-- User settings and accessibility.
-
-### B. Zoi Core
-
-The Python backend is responsible for:
-- Conversation intelligence.
-- Intent and skill routing.
-- AI provider integration.
-- Context management.
-- Consent-based memory.
-- Knowledge retrieval.
-- Emotional support logic.
-- Safety evaluation.
-- User and preference management.
-
-## 4. Technology stack
-
-### Android
-- Kotlin
-- Android SDK
-- Rive for character animation
-- Android Intents
-- Android Accessibility Services where appropriate
-- Android speech and audio APIs
-
-### Backend
-- Python
-- FastAPI
-- Pydantic
-- SQLAlchemy
-- Pytest
-- HTTPX
-
-### Database and knowledge
-- PostgreSQL
-- Research document repository
-- Embeddings and vector retrieval when justified
-
-### Infrastructure
-- Git and GitHub
-- GitHub Actions
-- HTTPS hosting
-- Hosted AI model provider
-
-Exact dependency versions must be verified against the
-development environment before installation.
-
-## 5. Interaction model
-
-Voice is the primary interaction method.
-
-Text remains available for:
-- Silent environments.
-- Accessibility.
-- Long instructions.
-- Reviewing previous responses.
-- Situations where speech recognition is unsuitable.
-
-Expected interaction lifecycle:
-
-1. User activates Zoi.
-2. Zoi enters listening state.
-3. Speech is converted into text.
-4. The request is interpreted.
-5. A response or action is selected.
-6. The appropriate safety and permission checks run.
-7. Zoi responds or executes the action.
-8. Zoi provides feedback.
-9. Conversation context is retained according to user settings.
-
-Continuous background listening is not assumed.
-Android background microphone restrictions must be respected.
-
-## 6. Intelligence router
-
-Zoi must distinguish between different request categories.
-
-- General conversation
-- Factual questions
-- Learning and explanations
-- Device control
-- App launching
-- Reminders and organisation
-- Information retrieval
-- Personal memory
-- Emotional support
-- Crisis-related conversations
-
-Simple questions should receive direct answers.
-Complex questions should receive appropriately detailed answers.
-
-The router may use an AI model for intent understanding,
-but action execution must be controlled by deterministic
-application logic.
-
-## 7. Skills architecture
-
-Each skill is an independent capability with a defined contract.
-
-Initial planned skills:
-
-- conversation
-- device_control
-- app_launcher
-- reminders
-- calendar
-- weather
-- web_search
-- knowledge
-- personal_memory
-- emotional_support
-
-Every skill must define:
-- Name and description.
-- Input schema.
-- Validation rules.
-- Required permissions.
-- Execution function.
-- Error handling.
-- Tests.
-
-Skills must not receive unrestricted device or backend access.
-
-## 8. Android action security
-
-The Android action engine executes approved device operations.
-
-Examples:
-- Open an installed application.
-- Open supported system settings.
-- Control the flashlight with permission.
-- Create reminders through supported APIs.
-- Perform supported interface actions through
-  explicitly enabled Accessibility Services.
-
-Sensitive or destructive actions require confirmation.
-
-The backend cannot directly execute arbitrary Android commands.
-
-The Android application validates every requested action
-against its local capability and permission rules.
-
-## 9. Conversation intelligence
-
-Conversation processing follows this general sequence:
-
-1. Authenticate the request.
-2. Load permitted user context.
-3. Classify the request.
-4. Check safety requirements.
-5. Retrieve knowledge when appropriate.
-6. Generate a response or action proposal.
-7. Validate the response or action.
-8. Execute an approved action when applicable.
-9. Return the result.
-
-AI-generated action requests must never be executed blindly.
-
-## 10. Memory
-
-Memory is optional and consent-based.
-
-Potential memory categories:
-- User-approved preferences.
-- Personal routines.
-- Ongoing tasks.
-- Conversation context.
-
-Users must be able to inspect, correct and delete remembered
-information.
-
-Sensitive information must not be retained merely because
-it appeared in a conversation.
-
-## 11. Personality and communication
-
-Zoi should be:
-- Natural.
-- Helpful.
-- Direct.
-- Patient.
-- Respectful.
-- Occasionally humorous.
-- Context-aware.
-
-Zoi should avoid:
-- Unnecessary motivational speeches.
-- Overcomplicating ordinary questions.
-- Pretending to have human feelings.
-- Manipulative or dependency-building behaviour.
-- False claims about completed actions.
-
-## 12. Emotional support and safety
-
-Emotional support is one capability within Zoi.
-
-Zoi must not:
-- Diagnose mental-health conditions.
-- Prescribe medication.
-- Claim to replace professional care.
-- Encourage users to abandon treatment.
-- Reinforce harmful delusions.
-- Treat an immediate crisis as ordinary conversation.
-
-Crisis handling must prioritise appropriate human assistance
-and professionally reviewed response procedures.
-
-Qualified professionals must review mental-health content
-and safety procedures before public deployment.
-
-## 13. Initial database entities
-
-- users
-- user_preferences
-- consent_records
-- conversations
-- messages
-- memory_items
-- reminders
-- skill_permissions
-- safety_events
-- research_documents
-
-Database access must enforce user-level isolation.
-
-## 14. Privacy and security
-
-- Collect the minimum necessary information.
-- Protect API credentials and tokens.
-- Use HTTPS for remote communication.
-- Apply authentication and authorisation.
-- Avoid exposing private conversation content in logs.
-- Define data retention rules.
-- Provide user-controlled deletion.
-- Request Android permissions only when needed.
-- Never use private conversations for model training
-  without separate, explicit consent.
-
-## 15. Development constraints
-
-Development computer:
-- macOS Mojave 10.14.6
-- Intel x86_64
-- Python 3.9.13
-- Git 2.20.1
-- Node.js 18.20.8
-- No JDK currently installed
-
-Testing device:
-- Infinix Hot 50i
-- Android 14
-- 4 GB RAM
-
-Development strategy:
-- VS Code as the primary editor.
-- Python backend developed locally.
-- Android application compiled remotely initially.
-- Physical-device testing instead of a local emulator.
-- Lightweight architecture suitable for available hardware.
-
-## 16. Development milestones
-
-1. Product architecture and environment.
-2. Robotic character prototype.
-3. Android application foundation.
-4. Floating companion interaction.
-5. Python backend foundation.
-6. Voice interaction.
-7. Conversation intelligence.
-8. Skills and device actions.
-9. Research and knowledge retrieval.
-10. Consent-based memory.
-11. Emotional support and safety evaluation.
-12. Integration and controlled beta.
-
-## 17. Engineering principles
-
-- Build a modular monolith first.
-- Avoid unnecessary infrastructure.
-- Keep Android device actions permission-controlled.
-- Keep AI inference behind a provider interface.
-- Test application logic independently of AI providers.
-- Verify actions before reporting success.
-- Document architectural changes.
-- Treat safety and privacy as core engineering requirements.
+# Jane system architecture
+
+Status: implementation architecture, December 2026
+
+## Product
+
+Jane is a general-purpose Android AI assistant with text chat, voice interaction, an optional floating companion, and permission-controlled phone actions. The repository is still named `ZOI`, but the product name shown to users is Jane.
+
+## Android client
+
+- Kotlin and Jetpack Compose provide the application interface.
+- Firebase Authentication supports guest and registered accounts.
+- Cloud Firestore stores user-scoped conversation history.
+- Firebase App Check is initialized in the Android application. Production enforcement remains a deployment step and must not be enabled until the new Firebase Android app registration and signing fingerprints are correct.
+- Android intents handle app launching, alarms, timers, contacts, SMS/email/WhatsApp drafts, calendar event editors, and document selection.
+- The default assistant entry point is the exported `MainActivity` handling `android.intent.action.ASSIST`. It starts Jane's voice-input flow. The incomplete custom `VoiceInteractionService` implementation has been removed.
+- The optional wake-word service uses sherpa-onnx locally for keyword spotting. The microphone stream for keyword spotting is processed on-device. Speech recognition and subsequent assistant requests use the configured Android speech-recognition provider and Jane Core.
+- The floating robot is an optional user-controlled foreground service.
+- Sentry captures technical crash/error diagnostics with user content and default PII disabled.
+
+## Backend
+
+- FastAPI runs on Render at the configured Jane Core service URL.
+- OpenRouter provides model access and mode-based routing for Chat, Write, Code, Research, and Think.
+- Edge TTS provides speech audio.
+- Firebase Admin verifies Firebase Authentication tokens and, when configured, App Check tokens.
+- Redis can provide shared rate limiting. Without `REDIS_URL`, the backend falls back to process-local rate limiting, which is not suitable for horizontally scaled production traffic.
+- Sentry captures privacy-filtered backend diagnostics.
+
+## Trust boundaries
+
+1. The Android app authenticates the user with Firebase Authentication.
+2. The backend validates the Firebase ID token before serving protected chat operations.
+3. App Check provides an additional app/device attestation signal. It is not a replacement for user authentication and does not override Google Play Protect.
+4. The backend proposes device actions. Android validates and executes supported actions locally.
+5. Sensitive actions remain user-mediated. Jane opens native confirmation surfaces and must not claim that a draft, event, alarm, or message was saved/sent until the user or operating system confirms it.
+6. Firestore rules isolate user documents by authenticated UID.
+
+## Current limitations and release gates
+
+- Wake-word detection is experimental and must be proven on the target Infinix device. A successful CI build does not prove microphone capture or acoustic detection.
+- The `ACTION_ASSIST` activity entry point must be tested on the target device and in Android's Default digital assistant settings.
+- The canonical package ID is `com.chronodisrup.zoi`. The checked-in Google Services file is only a temporary package-selector alignment until the new Firebase Android app registration file is downloaded and installed.
+- Release signing, Firebase OAuth registration, App Check registration/enforcement, Firestore enforcement, production rate limiting, privacy policy, store disclosures, and multi-device testing remain release gates.
+- Device actions that open an Android editor or composer require the user to finish the operation. Opening the editor is not equivalent to saving or sending.
+
+## Engineering rules
+
+- Keep device actions in deterministic Android code, not arbitrary model-generated commands.
+- Validate model action arguments before invoking Android APIs.
+- Prefer narrow Android package visibility declarations over `QUERY_ALL_PACKAGES`.
+- Do not log prompts, conversation text, notification contents, or personal identifiers to monitoring systems.
+- Add regression tests for pure parsing, validation, and routing logic where possible.
+- Treat real-device tests as required for permissions, audio, OEM background behavior, and external-app handoffs.
