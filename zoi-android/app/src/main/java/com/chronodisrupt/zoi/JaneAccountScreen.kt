@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -76,6 +77,19 @@ fun JaneAccountScreen(
     var deleteError by remember { mutableStateOf("") }
     var showDeleteGuestDialog by remember { mutableStateOf(false) }
     var guestDeleteError by remember { mutableStateOf("") }
+
+    if (!user.isAnonymous && !user.isEmailVerified) {
+        EmailVerificationGate(
+            user = user,
+            onVerified = onAccountChanged,
+            onSwitchAccount = {
+                JaneFirebase.signOutToGuest { _, error ->
+                    if (error == null) onAccountChanged()
+                }
+            }
+        )
+        return
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
         Column(
@@ -420,7 +434,7 @@ private fun PasswordVisibilityToggle(visible: Boolean, onClick: () -> Unit) {
             contentDescription = if (visible) "Hide password" else "Show password"
         }
     ) {
-        Canvas(Modifier.padding(10.dp)) {
+        Canvas(Modifier.size(24.dp).padding(2.dp)) {
             val eye = Path().apply {
                 moveTo(size.width * 0.06f, size.height * 0.5f)
                 quadraticTo(size.width * 0.5f, size.height * 0.02f, size.width * 0.94f, size.height * 0.5f)
@@ -437,6 +451,89 @@ private fun PasswordVisibilityToggle(visible: Boolean, onClick: () -> Unit) {
                     end = androidx.compose.ui.geometry.Offset(size.width * 0.88f, size.height * 0.12f),
                     strokeWidth = 1.8.dp.toPx()
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun EmailVerificationGate(
+    user: FirebaseUser,
+    onVerified: () -> Unit,
+    onSwitchAccount: () -> Unit
+) {
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("A verification link was sent to your email address.") }
+    var isError by remember { mutableStateOf(false) }
+
+    val fieldColor = Color(0xFF9BAABD)
+    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 26.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("VERIFY YOUR EMAIL", color = Color(0xFF75C9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Spacer(Modifier.height(18.dp))
+            Text("One last thing.", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Jane needs you to verify your email before you can continue. Open the link sent to:",
+                color = fieldColor, fontSize = 14.sp, lineHeight = 21.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(user.email.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(18.dp))
+            Text(
+                message,
+                color = if (isError) Color(0xFFFF9292) else Color(0xFF75C9FF),
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(22.dp))
+            Button(
+                onClick = {
+                    busy = true
+                    message = ""
+                    user.reload().addOnCompleteListener { task ->
+                        busy = false
+                        val refreshed = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                        if (task.isSuccessful && refreshed?.isEmailVerified == true) {
+                            message = "Email verified. Opening Jane…"
+                            onVerified()
+                        } else {
+                            message = if (task.isSuccessful) {
+                                "Not verified yet. Open the link in your inbox, then check again."
+                            } else {
+                                task.exception?.localizedMessage ?: "Couldn't refresh your account. Try again."
+                            }
+                            isError = !task.isSuccessful
+                        }
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168BFF))
+            ) { Text(if (busy) "CHECKING…" else "I'VE VERIFIED MY EMAIL", fontWeight = FontWeight.Bold) }
+            TextButton(
+                onClick = {
+                    busy = true
+                    JaneFirebase.sendEmailVerification { error ->
+                        busy = false
+                        message = if (error == null) "A new verification link has been sent. Check your inbox and spam folder."
+                        else error.localizedMessage ?: "Couldn't resend the verification email."
+                        isError = error != null
+                    }
+                },
+                enabled = !busy
+            ) { Text("RESEND VERIFICATION EMAIL", color = Color(0xFF75C9FF)) }
+            TextButton(onClick = onSwitchAccount, enabled = !busy) {
+                Text("USE A DIFFERENT ACCOUNT", color = Color(0xFF9BAABD))
             }
         }
     }
