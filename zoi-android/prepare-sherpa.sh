@@ -20,7 +20,9 @@ fi
 
 if [ ! -s "$ASSET_DIR/tokens.txt" ] || \
    [ ! -s "$ASSET_DIR/bpe.model" ] || \
-   [ ! -s "$ASSET_DIR/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" ]; then
+   [ ! -s "$ASSET_DIR/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" ] || \
+   [ ! -s "$ASSET_DIR/decoder-epoch-12-avg-2-chunk-16-left-64.onnx" ] || \
+   [ ! -s "$ASSET_DIR/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" ]; then
   echo "Downloading the English GigaSpeech wake-word model..."
   ARCHIVE="$TMP_DIR/kws-model.tar.bz2"
   curl -fL --retry 3 \
@@ -38,7 +40,7 @@ fi
 
 # sherpa-onnx requires BPE-tokenized keywords, not raw English phrases.
 cat > "$ASSET_DIR/keywords_raw.txt" <<'PHRASES'
-JANE
+HELLO JANE
 PHRASES
 
 python3 -m pip install --disable-pip-version-check --quiet sherpa-onnx sentencepiece pypinyin
