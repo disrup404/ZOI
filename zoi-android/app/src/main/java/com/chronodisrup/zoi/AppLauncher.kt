@@ -29,6 +29,37 @@ internal fun findLaunchableApp(
         .trim()
     if (target.isBlank()) return AppLaunchLookup.NotFound
 
+    // Some OEM launchers expose a translated or shortened label. Resolve
+    // well-known aliases by package first, while still respecting Android
+    // package visibility (each package must be declared in <queries>).
+    val knownPackages = mapOf(
+        "audiomack" to "com.audiomack",
+        "audiomack music" to "com.audiomack"
+    )
+    knownPackages[target]?.let { packageName ->
+        try {
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            if (launchIntent != null) {
+                val appInfo = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    packageManager.getApplicationInfo(
+                        packageName,
+                        PackageManager.ApplicationInfoFlags.of(0L)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getApplicationInfo(packageName, 0)
+                }
+                return AppLaunchLookup.Found(
+                    LaunchableApp(appInfo.loadLabel(packageManager).toString(), packageName)
+                )
+            }
+        } catch (_: PackageManager.NameNotFoundException) {
+            // Continue through the normal visible-launcher lookup.
+        } catch (_: SecurityException) {
+            // Package visibility or OEM policy prevented the direct lookup.
+        }
+    }
+
     val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     val resolved = if (android.os.Build.VERSION.SDK_INT >= 33) {
         packageManager.queryIntentActivities(

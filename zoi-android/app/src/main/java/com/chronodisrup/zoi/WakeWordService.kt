@@ -68,7 +68,7 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        isRunning = true
+        isRunning = false
         serviceActive = true
         createNotificationChannel()
         startAsForegroundService()
@@ -231,6 +231,11 @@ class WakeWordService : Service() {
 
             audioRecord = recorder
             recorder.startRecording()
+            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                recorder.release()
+                throw IllegalStateException("Microphone recording did not start.")
+            }
+            isRunning = true
             listeningForWakeWord = true
             updateNotification("Listening locally for the Jane wake keyword")
             val worker = Thread(
@@ -241,7 +246,9 @@ class WakeWordService : Service() {
             worker.start()
         } catch (error: Exception) {
             listeningForWakeWord = false
-            updateNotification("Wake-word setup failed: ${error.message ?: "unknown error"}")
+            isRunning = false
+            android.util.Log.e("JaneWakeWord", "Wake-word initialization failed", error)
+            updateNotification("Voice activation couldn't start. Open Jane and try again.")
         }
     }
 
@@ -253,11 +260,13 @@ class WakeWordService : Service() {
         val samplesPerRead = SAMPLE_RATE / 10
         val shortBuffer = ShortArray(samplesPerRead)
         var detected = false
+        var captureError: Exception? = null
 
         try {
             while (listeningForWakeWord && serviceActive) {
                 val count = recorder.read(shortBuffer, 0, shortBuffer.size)
-                if (count <= 0) continue
+                if (count < 0) throw IllegalStateException("AudioRecord stopped with error code $count")
+                if (count == 0) continue
 
                 val samples = FloatArray(count) { shortBuffer[it] / 32768.0f }
                 stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
@@ -273,8 +282,15 @@ class WakeWordService : Service() {
                 }
                 if (detected) break
             }
-        } catch (_: Exception) {
-            // A stop request can interrupt AudioRecord.read(); cleanup below is expected.
+        } catch (error: Exception) {
+            // A stop request can interrupt AudioRecord.read(); only unexpected
+            // failures are surfaced. Cleanup below always releases native audio.
+            if (serviceActive && listeningForWakeWord) {
+                captureError = error
+                android.util.Log.e("JaneWakeWord", "Wake-word audio capture failed", error)
+                listeningForWakeWord = false
+                isRunning = false
+            }
         } finally {
             try { stream.release() } catch (_: Exception) {}
             if (keywordStream === stream) keywordStream = null
@@ -290,7 +306,11 @@ class WakeWordService : Service() {
             if (recordingThread === Thread.currentThread()) recordingThread = null
         }
 
-        if (detected && serviceActive) {
+        if (captureError != null && serviceActive) {
+            mainHandler.post {
+                updateNotification("Voice activation stopped. Open Jane to restart it.")
+            }
+        } else if (detected && serviceActive) {
             mainHandler.post { beginCommandCapture() }
         } else if (serviceActive && listeningForWakeWord) {
             mainHandler.post { startWakeWordListening() }

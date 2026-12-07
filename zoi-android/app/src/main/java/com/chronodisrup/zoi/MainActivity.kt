@@ -1769,16 +1769,23 @@ private fun JaneChatScreen(
                                 }
                             }
                         }
-                        val startAt = args.optString("start_at")
-                        val endAt = args.optString("end_at")
+                        val startAt = args.optString("start_at").trim()
+                        val endAt = args.optString("end_at").trim()
+                        if (startAt.isBlank()) {
+                            return "I need the event date and start time before I can prepare it."
+                        }
                         val startMillis = parseEventTime(startAt)
-                        val endMillis = parseEventTime(endAt)
-                        if (startMillis != null) {
-                            intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+                            ?: return "I couldn't understand the event start date or time. Please give me a clear date and time."
+                        val parsedEndMillis = if (endAt.isBlank()) null else parseEventTime(endAt)
+                        if (endAt.isNotBlank() && parsedEndMillis == null) {
+                            return "I couldn't understand the event end time. Please give me a valid end date and time."
                         }
-                        if (endMillis != null) {
-                            intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+                        val endMillis = parsedEndMillis ?: (startMillis + 60L * 60L * 1000L)
+                        if (endMillis <= startMillis) {
+                            return "The event end time must be later than its start time."
                         }
+                        intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+                        intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
                         val location = args.optString("location").trim()
                         val description = args.optString("description").trim()
                         if (location.isNotBlank()) intent.putExtra(CalendarContract.Events.EVENT_LOCATION, location)
