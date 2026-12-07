@@ -1428,10 +1428,12 @@ private fun JaneChatScreen(
                     .put("messages", savedMessages)
             )
         }
-        preferences.edit().putString("chat_sessions", stored.toString()).apply()
-        // Never write local history to whichever account happens to be active
-        // until the account-switch effect has assigned ownership to that UID.
-        if (preferences.getString("chat_owner_uid", null) == authUser.uid) {
+        // Guest conversations stay in memory only. Registered accounts keep
+        // their local cache and cloud sync.
+        if (!authUser.isAnonymous) {
+            preferences.edit().putString("chat_sessions", stored.toString()).apply()
+        }
+        if (!authUser.isAnonymous && preferences.getString("chat_owner_uid", null) == authUser.uid) {
             JaneFirebase.saveConversation(
                 authUser.uid,
                 JaneCloudConversation(
@@ -1454,17 +1456,6 @@ private fun JaneChatScreen(
                 .putString("chat_owner_uid", authUser.uid)
                 .putBoolean("chat_owner_is_anonymous", true)
                 .apply()
-            chatSessions.toList().forEach { session ->
-                JaneFirebase.saveConversation(
-                    authUser.uid,
-                    JaneCloudConversation(
-                        id = session.id,
-                        title = session.title,
-                        messages = session.messages.map { JaneCloudMessage(it.role, it.content) },
-                        updatedAt = session.updatedAt
-                    )
-                )
-            }
         } else if (previousOwner != authUser.uid) {
             // Keep the previous account's local cache separate; never expose it to another account.
             val previousChats = preferences.getString("chat_sessions", "[]") ?: "[]"
@@ -1473,34 +1464,19 @@ private fun JaneChatScreen(
             if (!previousOwner.isNullOrBlank()) {
                 editor.putString("chat_sessions_$previousOwner", previousChats)
             }
-            if (previousWasGuest) editor.putString("last_guest_chat_backup", previousChats)
+            if (previousWasGuest) editor.remove("last_guest_chat_backup")
             val accountCache = preferences.getString("chat_sessions_${authUser.uid}", null)
-            val guestCache = if (authUser.isAnonymous) {
-                preferences.getString("last_guest_chat_backup", "[]")
-            } else "[]"
-            val restoredJson = accountCache ?: guestCache ?: "[]"
+            val restoredJson = if (authUser.isAnonymous) "[]" else (accountCache ?: "[]")
             chatSessions.clear()
             chatSessions.addAll(parseSavedChatSessions(restoredJson))
             messages.clear()
             activeChatId = chatSessions.firstOrNull()?.id ?: UUID.randomUUID().toString()
             showHome = true
-            editor.putString("chat_sessions", restoredJson)
-                .putString("chat_owner_uid", authUser.uid)
+            editor.putString("chat_owner_uid", authUser.uid)
                 .putBoolean("chat_owner_is_anonymous", authUser.isAnonymous)
-                .apply()
-            if (authUser.isAnonymous) {
-                chatSessions.toList().forEach { session ->
-                    JaneFirebase.saveConversation(
-                        authUser.uid,
-                        JaneCloudConversation(
-                            id = session.id,
-                            title = session.title,
-                            messages = session.messages.map { JaneCloudMessage(it.role, it.content) },
-                            updatedAt = session.updatedAt
-                        )
-                    )
-                }
-            }
+            if (authUser.isAnonymous) editor.remove("chat_sessions")
+            else editor.putString("chat_sessions", restoredJson)
+            editor.apply()
         } else if (previousOwner == null) {
             // A first-time registered login must not inherit unowned local guest data.
             chatSessions.clear()
@@ -1514,7 +1490,7 @@ private fun JaneChatScreen(
                 .apply()
         }
 
-        JaneFirebase.loadConversations(accountUid) { cloudConversations, error ->
+        if (!authUser.isAnonymous) JaneFirebase.loadConversations(accountUid) { cloudConversations, error ->
             // Firestore callbacks can finish after a fast account switch. Never merge
             // another account's late response into the currently visible chat list.
             if (FirebaseAuth.getInstance().currentUser?.uid != accountUid) return@loadConversations
