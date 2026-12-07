@@ -124,6 +124,15 @@ jobs:
           fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
 
+      - name: Verify packaged Android application ID
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          PACKAGE_ID="com.chronodisrup.zoi"
+          BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='$PACKAGE_ID'"
+          echo "Release APK application ID verified: $PACKAGE_ID"
+
       - name: Build release app bundle
         if: steps.signing.outputs.release_signed == 'true'
         env:
