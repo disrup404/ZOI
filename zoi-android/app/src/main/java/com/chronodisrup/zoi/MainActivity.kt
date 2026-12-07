@@ -286,6 +286,15 @@ private fun extractFirstCompleteSentence(text: String): String? {
     return null
 }
 
+private fun friendlyBackendError(statusCode: Int?): String = when (statusCode) {
+    400, 422 -> "I couldn't process that request. Check the details and try again."
+    401, 403 -> "Jane couldn't verify this request. Reopen Jane and try again."
+    408, 504 -> "That request took too long. Please try again."
+    429 -> "Jane is handling too many requests right now. Wait a moment and try again."
+    in 500..599 -> "Jane is temporarily unavailable. Please try again shortly."
+    else -> "Something went wrong while processing your request. Please try again."
+}
+
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrup.zoi.LAUNCHED_AS_ASSISTANT"
@@ -1949,12 +1958,9 @@ private fun JaneChatScreen(
                 var responseError = ""
                 val responseBody = response.body
                 if (!response.isSuccessful) {
-                    val errorBody = responseBody?.string().orEmpty()
-                    responseError = try {
-                        JSONObject(errorBody).optString("detail", "The request failed.")
-                    } catch (_: Exception) {
-                        "The request failed. HTTP " + response.code
-                    }
+                    responseBody?.close()
+                    Log.w("JaneNetwork", "chat_http_error status=${response.code}")
+                    responseError = friendlyBackendError(response.code)
                 } else if (response.header("Content-Type").orEmpty().contains("text/event-stream")) {
                     val source = responseBody?.source()
                     val streamedText = StringBuilder()
@@ -2006,10 +2012,8 @@ private fun JaneChatScreen(
                                                     }
                                                 }
                                                 "final" -> responseJson = eventData
-                                                "error" -> responseError = eventData?.optString(
-                                                    "detail",
-                                                    "Jane's response stream ended unexpectedly."
-                                                ) ?: "Jane's response stream ended unexpectedly."
+                                                "error" -> responseError =
+                                                    "Jane couldn't finish that response. Please try again shortly."
                                             }
                                             currentEvent = ""
                                             if (responseError.isNotEmpty()) break
