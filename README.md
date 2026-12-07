@@ -24,6 +24,9 @@ Optional environment variables:
 - `OPENROUTER_MODEL`: fallback model for all modes. Defaults to `openrouter/auto`.
 - `OPENROUTER_CHAT_MODEL`, `OPENROUTER_WRITE_MODEL`, `OPENROUTER_CODE_MODEL`, `OPENROUTER_RESEARCH_MODEL`, `OPENROUTER_THINK_MODEL`: per-mode overrides.
 - `EDGE_TTS_VOICE`: Microsoft Edge Read Aloud voice. Defaults to `en-US-AriaNeural`.
+- `REDIS_URL`: shared rate-limit storage for multi-instance production. Without it, rate limits are process-local.
+- `SENTRY_DSN` and `SENTRY_ENVIRONMENT`: optional privacy-filtered backend error monitoring.
+- `FIREBASE_APP_ID` and `FIREBASE_APP_CHECK_REQUIRED`: App Check verification configuration. Keep enforcement disabled until the corrected Android app is registered and valid tokens are confirmed.
 
 Speech generation uses the community `edge-tts` Python package to access Microsoft's online Edge Read Aloud service. It does not require an API key, but it does require internet access and is not an official Azure Speech API.
 
@@ -38,15 +41,23 @@ Speech generation uses the community `edge-tts` Python package to access Microso
 
 Never commit OpenRouter keys, Firebase service-account credentials, keystores, or signing passwords.
 
-## Android build
+## Android identity and build
 
-GitHub Actions builds the debug APK, release APK, and Android App Bundle (AAB). Release outputs are unsigned unless all four protected signing secrets are configured. Only a signed release build is suitable for distribution.
+- Canonical application ID: `com.chronodisrup.zoi`.
+- Jane's default-assistant entry point is `MainActivity` handling Android's `ACTION_ASSIST` intent. It opens the voice-input flow.
+- The optional wake phrase is `Hello Jane`. Keyword spotting runs locally through sherpa-onnx, but microphone and detection reliability still require physical-device testing.
+- GitHub Actions verifies the package identity and builds the debug and release APK variants.
+- Without the persistent release keystore, CI publishes a temporary-debug-signed `jane-testing-apk` for fresh-install testing only. It cannot be used for in-place upgrades or Play distribution.
+- With all four persistent signing secrets configured, CI publishes the signed release APK and AAB. Only those persistent-key artifacts are suitable for release.
+- The checked-in Google Services file is not the final Firebase configuration for the corrected package. Follow [the package migration guide](docs/PACKAGE_ID_MIGRATION.md) and replace it with the file downloaded for the new Firebase Android app before testing Auth, Google sign-in, and App Check.
 
 ## Documentation
 
 - [Administrator dashboard setup](docs/ADMIN_SETUP.md)
 - [Full device and release testing checklist](docs/TESTING_CHECKLIST.md)
 - [Release readiness](docs/RELEASE_READINESS.md)
+- [Android package migration](docs/PACKAGE_ID_MIGRATION.md)
+- [Wake-word integration](docs/WAKE_WORD.md)
 - [Privacy policy draft](docs/PRIVACY_POLICY_DRAFT.md)
 
 The privacy policy is a draft and must be reviewed, completed with a real support contact, and published before public release.
