@@ -836,10 +836,9 @@ private fun JaneAppRoot(
                     authError = ""
                 }
             } else {
+                // Firebase briefly emits a null user during sign-out/sign-in
+                // transitions. Treat that as a normal loading state, not an error.
                 authReady = false
-                if (!resettingGuestSession) {
-                    authError = "Jane needs to reconnect your account. Try starting a guest session again."
-                }
             }
         }
         auth.addAuthStateListener(listener)
@@ -912,29 +911,60 @@ private fun JaneAppRoot(
     }
 
     if (!authReady || authUser == null) {
-        Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding(), color = Color(0xFF080D18)) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+        Surface(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            color = Color(0xFF080D18)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(30.dp),
+                contentAlignment = Alignment.Center
             ) {
-                RobotCompanion(listening = false, thinking = true)
-                Spacer(Modifier.height(20.dp))
-                Text("Connecting to Jane", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    authError.ifBlank { "Preparing your secure guest session…" },
-                    color = Color(0xFF9BAABD), fontSize = 13.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-                if (authError.isNotBlank()) {
-                    Spacer(Modifier.height(18.dp))
-                    Button(onClick = {
-                        authError = ""
-                        JaneFirebase.ensureGuest { user, error ->
-                            if (error != null) authError = error.localizedMessage ?: "Authentication failed."
-                            else if (user != null) { authUser = user; authReady = true }
-                        }
-                    }) { Text("TRY AGAIN") }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    RobotCompanion(listening = false, thinking = authError.isBlank())
+                    Text(
+                        if (authError.isBlank()) "Getting Jane ready" else "We hit a small connection problem",
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (authError.isBlank())
+                            "Securing your session. This should only take a moment."
+                        else
+                            "Jane couldn't finish setting up your session. Check your internet connection and try again.",
+                        color = Color(0xFF9BAABD),
+                        fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        lineHeight = 20.sp
+                    )
+                    if (authError.isBlank()) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = Color(0xFF75C9FF),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Button(
+                            onClick = {
+                                authError = ""
+                                authReady = false
+                                JaneFirebase.ensureGuest { user, error ->
+                                    if (error != null) {
+                                        android.util.Log.w("JaneAuth", "guest_session_retry_failed", error)
+                                        authError = "Jane couldn't reconnect just yet. Please check your connection and try again."
+                                    } else if (user != null) {
+                                        authUser = user
+                                        authReady = true
+                                        authError = ""
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF176A9A))
+                        ) { Text("TRY AGAIN") }
+                    }
                 }
             }
         }
