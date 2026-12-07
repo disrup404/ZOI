@@ -93,6 +93,44 @@ object JaneFirebase {
             .addOnFailureListener { onComplete(it) }
     }
 
+    fun signInWithGoogle(
+        idToken: String,
+        onComplete: (FirebaseUser?, Exception?) -> Unit
+    ) {
+        val credential = com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)
+        val current = auth.currentUser
+        val task = if (current?.isAnonymous == true) {
+            current.linkWithCredential(credential)
+        } else {
+            auth.signInWithCredential(credential)
+        }
+        task.addOnSuccessListener { result ->
+            val user = result.user
+            if (user == null) {
+                onComplete(null, IllegalStateException("Google sign-in returned no user."))
+            } else {
+                saveProfile(user)
+                onComplete(user, null)
+            }
+        }.addOnFailureListener { error ->
+            // If this Google account already belongs to another Jane account,
+            // sign in to that existing account instead of leaving the user stuck.
+            if (current?.isAnonymous == true &&
+                error is com.google.firebase.auth.FirebaseAuthUserCollisionException
+            ) {
+                auth.signInWithCredential(credential)
+                    .addOnSuccessListener { result ->
+                        val user = result.user
+                        if (user != null) saveProfile(user)
+                        onComplete(user, null)
+                    }
+                    .addOnFailureListener { signInError -> onComplete(null, signInError) }
+            } else {
+                onComplete(null, error)
+            }
+        }
+    }
+
     fun sendEmailVerification(onComplete: (Exception?) -> Unit) {
         val user = auth.currentUser
         if (user == null || user.isAnonymous) {
