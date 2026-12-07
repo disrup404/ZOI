@@ -1316,11 +1316,40 @@ private fun JaneChatScreen(
                         var digits = number.filter { it.isDigit() }
                         if (digits.length == 11 && digits.startsWith("0")) digits = "234" + digits.drop(1)
                         if (digits.length < 7) throw IllegalArgumentException("Invalid WhatsApp number")
-                        val whatsappUri = Uri.parse("https://wa.me/$digits")
-                            .buildUpon().appendQueryParameter("text", whatsappMessage).build()
-                        val whatsappIntent = Intent(Intent.ACTION_VIEW, whatsappUri)
-                            .setPackage("com.whatsapp")
-                        context.startActivity(whatsappIntent)
+                        val whatsappPackage = listOf("com.whatsapp", "com.whatsapp.w4b")
+                            .firstOrNull { packageName ->
+                                context.packageManager.getLaunchIntentForPackage(packageName) != null
+                            } ?: throw IllegalStateException("WhatsApp is not installed")
+
+                        // Try WhatsApp's api.whatsapp.com deep link first, then
+                        // the shorter wa.me form. Some Android builds resolve one
+                        // host more reliably than the other.
+                        val whatsappUris = listOf(
+                            Uri.parse("https://api.whatsapp.com/send")
+                                .buildUpon()
+                                .appendQueryParameter("phone", digits)
+                                .appendQueryParameter("text", whatsappMessage)
+                                .build(),
+                            Uri.parse("https://wa.me/$digits")
+                                .buildUpon()
+                                .appendQueryParameter("text", whatsappMessage)
+                                .build()
+                        )
+                        var openedWhatsApp = false
+                        for (whatsappUri in whatsappUris) {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, whatsappUri).setPackage(whatsappPackage)
+                                )
+                                openedWhatsApp = true
+                                break
+                            } catch (_: Exception) {
+                                // Try the alternate supported WhatsApp link format.
+                            }
+                        }
+                        if (!openedWhatsApp) {
+                            throw IllegalStateException("WhatsApp could not open the selected chat")
+                        }
                         messages.add(ChatMessage("assistant", "I've prepared your WhatsApp message for $name. Check the chat and tap Send when you're ready."))
                     } catch (_: Exception) {
                         messages.add(ChatMessage("assistant", "I found $name, but couldn't open WhatsApp with the drafted message. Check that WhatsApp is installed and that the contact has a WhatsApp account."))
