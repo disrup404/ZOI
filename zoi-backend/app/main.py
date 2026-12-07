@@ -482,6 +482,15 @@ async def require_firebase_user(
         uid = claims.get("sub")
         if not isinstance(uid, str) or not uid:
             raise ValueError("Firebase token has no user subject")
+        firebase_claims = claims.get("firebase") or {}
+        sign_in_provider = firebase_claims.get("sign_in_provider")
+        # Anonymous, Google and phone-auth users are not subject to the
+        # email/password verification gate. Password accounts must verify.
+        if sign_in_provider == "password" and claims.get("email_verified") is not True:
+            raise HTTPException(
+                status_code=403,
+                detail="Verify your email address before using Jane. Open the verification email, then return to the app."
+            )
     except HTTPException:
         raise
     except Exception:
