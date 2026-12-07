@@ -29,6 +29,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,11 +80,12 @@ fun JaneAccountScreen(
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
     var feedbackIsError by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val credentialManager = remember { CredentialManager.create(context) }
+    val coroutineScope = rememberCoroutineScope()
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deletePassword by remember { mutableStateOf("") }
     var deleteError by remember { mutableStateOf("") }
-    var showDeleteGuestDialog by remember { mutableStateOf(false) }
-    var guestDeleteError by remember { mutableStateOf("") }
 
     if (!user.isAnonymous && !user.isEmailVerified) {
         EmailVerificationGate(
@@ -194,6 +203,53 @@ fun JaneAccountScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D3440))
                 ) { Text("DELETE ACCOUNT") }
             } else {
+                Button(
+                    onClick = {
+                        busy = true
+                        feedback = ""
+                        feedbackIsError = false
+                        coroutineScope.launch {
+                            try {
+                                val googleOption = GetGoogleIdOption.Builder()
+                                    .setServerClientId(context.getString(R.string.default_web_client_id))
+                                    .setFilterByAuthorizedAccounts(false)
+                                    .setAutoSelectEnabled(false)
+                                    .build()
+                                val request = GetCredentialRequest.Builder()
+                                    .addCredentialOption(googleOption)
+                                    .build()
+                                val result = credentialManager.getCredential(context, request)
+                                val credential = result.credential
+                                if (credential !is CustomCredential ||
+                                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                                ) {
+                                    throw IllegalStateException("Google didn't return a supported sign-in credential.")
+                                }
+                                val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                                JaneFirebase.signInWithGoogle(googleCredential.idToken) { _, error ->
+                                    busy = false
+                                    if (error != null) {
+                                        feedback = error.localizedMessage ?: "Google sign-in failed. Try again."
+                                        feedbackIsError = true
+                                    } else {
+                                        feedback = "Signed in with Google."
+                                        feedbackIsError = false
+                                        onAccountChanged()
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                busy = false
+                                feedback = error.localizedMessage ?: "Google sign-in was cancelled or couldn't start."
+                                feedbackIsError = true
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF2F5F8))
+                ) {
+                    Text("CONTINUE WITH GOOGLE", color = Color(0xFF172335), fontWeight = FontWeight.Bold)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { registerMode = true; feedback = "" }) {
                         Text("CREATE ACCOUNT", color = if (registerMode) Color(0xFF75C9FF) else Color(0xFF8294AA))
@@ -289,17 +345,6 @@ fun JaneAccountScreen(
                 }
             }
 
-            if (user.isAnonymous) {
-                TextButton(
-                    onClick = {
-                        guestDeleteError = ""
-                        showDeleteGuestDialog = true
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("DELETE GUEST DATA", color = Color(0xFFFF9292)) }
-            }
-
             if (feedback.isNotBlank()) {
                 Text(feedback, color = if (feedbackIsError) Color(0xFFFF9292) else Color(0xFF75C9FF), fontSize = 12.sp)
             }
@@ -368,13 +413,6 @@ fun JaneAccountScreen(
                     textContentColor = Color(0xFF9BAABD)
                 )
             }
-            if (showDeleteGuestDialog) {
-                AlertDialog(
-                    onDismissRequest = {
-                        if (!busy) {
-                            showDeleteGuestDialog = false
-                            guestDeleteError = ""
-                        }
                     },
                     title = { Text("Delete guest data?") },
                     text = {
