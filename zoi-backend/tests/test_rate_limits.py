@@ -110,12 +110,14 @@ class UserRateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(uid, "account-123")
         verify.assert_called_once_with("valid-app-check", app=admin_app)
 
-    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "email_verified": True, "sub": "admin-user"})
-    async def test_admin_claim_allows_dashboard_access(self, _verify):
+    @patch.dict("os.environ", {"ADMIN_EMAILS": "admin@example.com"})
+    @patch("app.main.verify_firebase_claims", return_value={"email": "admin@example.com", "email_verified": True, "sub": "admin-user"})
+    async def test_verified_allowlisted_email_allows_dashboard_access(self, _verify):
         uid = await main.require_admin_user("Bearer valid-token")
         self.assertEqual(uid, "admin-user")
 
-    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "email_verified": True, "sub": "admin-user"})
+    @patch.dict("os.environ", {"ADMIN_EMAILS": "admin@example.com"})
+    @patch("app.main.verify_firebase_claims", return_value={"email": "admin@example.com", "email_verified": True, "sub": "admin-user"})
     async def test_admin_dashboard_is_rate_limited(self, _verify):
         for _ in range(30):
             await main.require_admin_user("Bearer valid-token")
@@ -326,7 +328,8 @@ class ProtectedRouteTests(unittest.TestCase):
             response = client.post("/v1/tts", json={"text": "Hello"})
         self.assertEqual(response.status_code, 401)
 
-    @patch("app.main.verify_firebase_claims", return_value={"admin": True, "email_verified": True, "sub": "admin-user"})
+    @patch.dict("os.environ", {"ADMIN_EMAILS": "admin@example.com"})
+    @patch("app.main.verify_firebase_claims", return_value={"email": "admin@example.com", "email_verified": True, "sub": "admin-user"})
     def test_admin_cannot_disable_own_account(self, _verify):
         with TestClient(main.app) as client:
             response = client.post(
