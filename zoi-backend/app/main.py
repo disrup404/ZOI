@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 import requests
+import sentry_sdk
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -131,6 +132,47 @@ async def lifespan(app: FastAPI):
         await app.state.http_client.aclose()
         logger.info("Jane Core HTTP client closed")
 
+
+
+
+def _sanitize_sentry_event(event, hint):
+    """Remove user-identifying and request-content data before sending events."""
+    event.pop("user", None)
+    request_data = event.get("request")
+    if isinstance(request_data, dict):
+        request_data.pop("data", None)
+        request_data.pop("cookies", None)
+        request_data.pop("headers", None)
+        request_data.pop("env", None)
+        request_data.pop("query_string", None)
+        url = request_data.get("url")
+        if isinstance(url, str):
+            request_data["url"] = url.split("?", 1)[0]
+    for breadcrumb in event.get("breadcrumbs", {}).get("values", []):
+        if isinstance(breadcrumb, dict):
+            breadcrumb.pop("data", None)
+    return event
+
+
+def _sanitize_sentry_breadcrumb(crumb, hint):
+    if isinstance(crumb, dict):
+        crumb.pop("data", None)
+    return crumb
+
+
+_sentry_dsn = os.getenv("SENTRY_DSN", "").strip()
+if _sentry_dsn:
+    sentry_sdk.init(
+        dsn=_sentry_dsn,
+        environment=os.getenv("SENTRY_ENVIRONMENT", "production").strip() or "production",
+        release=os.getenv("SENTRY_RELEASE") or os.getenv("RENDER_GIT_COMMIT"),
+        send_default_pii=False,
+        traces_sample_rate=0.0,
+        before_send=_sanitize_sentry_event,
+        before_breadcrumb=_sanitize_sentry_breadcrumb,
+        max_breadcrumbs=30,
+        attach_stacktrace=True,
+    )
 
 app = FastAPI(title=APP_NAME, version="0.2.0", lifespan=lifespan)
 
