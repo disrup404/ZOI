@@ -20,6 +20,10 @@ android {
     namespace = "com.chronodisrup.zoi"
     compileSdk = 36
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.chronodisrup.zoi"
         minSdk = 26
