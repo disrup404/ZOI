@@ -31,6 +31,37 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Verify canonical Android package identity
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE_ID="com.chronodisrup.zoi"
+          grep -Fq "namespace = \"$PACKAGE_ID\"" zoi-android/app/build.gradle.kts
+          grep -Fq "applicationId = \"$PACKAGE_ID\"" zoi-android/app/build.gradle.kts
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          expected = "com.chronodisrup.zoi"
+          config = json.loads(Path("zoi-android/app/google-services.json").read_text())
+          clients = config.get("client", [])
+          packages = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in clients
+          }
+          if expected not in packages:
+              raise SystemExit(f"google-services.json does not contain {expected}")
+          wrong = []
+          for path in Path("zoi-android/app/src/main/java").rglob("*.kt"):
+              first = next((line.strip() for line in path.read_text().splitlines() if line.strip()), "")
+              if first != f"package {expected}":
+                  wrong.append(str(path))
+          if wrong:
+              raise SystemExit("Kotlin package declaration mismatch: " + ", ".join(wrong))
+          print(f"Android package identity verified: {expected}")
+          PY
+
       - name: Set up Java 17
         uses: actions/setup-java@v6
         with:
