@@ -10,13 +10,13 @@ The previous in-repository value was `com.chronodisrupt.zoi` (with an extra `t`)
 
 - Gradle namespace and application ID use the canonical package.
 - Kotlin source packages and source directory use the canonical package.
-- Manifest component names and voice-interaction metadata resolve against the canonical package.
+- Manifest component names and the ACTION_ASSIST activity entry point resolve against the canonical package.
 - Audiomack is explicitly declared in Android package visibility queries.
 - The checked-in `google-services.json` package selector has been changed so the Android build can resolve a client while this migration is in progress.
 
 ## Required Firebase and Google configuration before testing account features
 
-The checked-in Google Services file still contains the Firebase Android app ID and Android OAuth client created for the old package. Changing the package selector in JSON does not recreate those registrations.
+The checked-in Google Services file has only had its package selector aligned for build configuration. It still contains the Firebase Android app ID and Android OAuth client created for the old package. Changing the package selector in JSON does not recreate those registrations.
 
 1. In Firebase Console, add a new Android app with package name `com.chronodisrup.zoi`.
 2. Register the SHA-1 and SHA-256 fingerprints for the permanent release signing certificate. Also register the debug certificate used for local/debug testing if needed.
