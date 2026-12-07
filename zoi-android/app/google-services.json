@@ -10,7 +10,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:1065218592714:android:a39341a28e28a14fa10933",
         "android_client_info": {
-          "package_name": "com.chronodisrupt.zoi"
+          "package_name": "com.chronodisrup.zoi"
         }
       },
       "oauth_client": [
@@ -18,7 +18,7 @@
           "client_id": "1065218592714-f7lg4sc1n7512qesou4raucu7vpnrf6t.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.chronodisrupt.zoi",
+            "package_name": "com.chronodisrup.zoi",
             "certificate_hash": "38d6c65509d170259f3448d941bbad769fb5761b"
           }
         },

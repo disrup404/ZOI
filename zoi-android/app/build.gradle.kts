@@ -17,11 +17,11 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    namespace = "com.chronodisrupt.zoi"
+    namespace = "com.chronodisrup.zoi"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.chronodisrupt.zoi"
+        applicationId = "com.chronodisrup.zoi"
         minSdk = 26
         targetSdk = 36
         versionCode = 5
@@ -77,7 +77,7 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
-    implementation("io.sentry:sentry-android:8.50.0")
+    implementation("io.sentry:sentry-android:8.49.0")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
