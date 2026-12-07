@@ -1181,6 +1181,7 @@ private fun JaneChatScreen(
     }
 
     var wakeWordActive by remember { mutableStateOf(WakeWordService.isRunning) }
+    var wakeWordStarting by remember { mutableStateOf(false) }
     var overlayActive by remember { mutableStateOf(FloatingRobotService.isRunning) }
 
     // Some Android/OEM Settings screens do not reliably deliver a useful
@@ -1208,7 +1209,9 @@ private fun JaneChatScreen(
                 isDefaultAssistant = assistantRoleManager?.isRoleHeld(
                     android.app.role.RoleManager.ROLE_ASSISTANT
                 ) == true
-                wakeWordActive = WakeWordService.isRunning
+                val serviceIsListening = WakeWordService.isRunning
+                wakeWordActive = serviceIsListening
+                if (serviceIsListening) wakeWordStarting = false
                 overlayActive = FloatingRobotService.isRunning
             }
         }
@@ -2127,13 +2130,39 @@ private fun JaneChatScreen(
     ) { granted ->
         if (granted) {
             try {
+                wakeWordStarting = true
+                wakeWordActive = false
                 context.startForegroundService(Intent(context, WakeWordService::class.java))
-                wakeWordActive = true
                 errorText = ""
+
+                fun verifyWakeWordStarted(attemptsRemaining: Int) {
+                    if (!wakeWordStarting) return
+                    if (WakeWordService.isRunning) {
+                        wakeWordStarting = false
+                        wakeWordActive = true
+                    } else if (attemptsRemaining > 0) {
+                        Handler(Looper.getMainLooper()).postDelayed(
+                            { verifyWakeWordStarted(attemptsRemaining - 1) },
+                            500L
+                        )
+                    } else {
+                        wakeWordStarting = false
+                        wakeWordActive = false
+                        errorText = "Voice activation couldn't start. Open Jane and try again."
+                    }
+                }
+                Handler(Looper.getMainLooper()).postDelayed(
+                    { verifyWakeWordStarted(10) },
+                    500L
+                )
             } catch (_: Exception) {
+                wakeWordStarting = false
+                wakeWordActive = false
                 errorText = "I couldn't start wake-word listening. Open Jane and try again."
             }
         } else {
+            wakeWordStarting = false
+            wakeWordActive = false
             errorText = "Microphone permission is required for Jane wake-word listening."
         }
     }
@@ -2310,10 +2339,19 @@ private fun JaneChatScreen(
                     HorizontalDivider(color = Color(0xFF26374B), modifier = Modifier.padding(vertical = 8.dp))
                     Text("SETTINGS & CONNECTIONS", modifier = Modifier.padding(start = 14.dp, bottom = 3.dp), color = Color(0xFF71859D), fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
                     NavigationDrawerItem(
-                        label = { Text(if (wakeWordActive) "Voice activation: On" else "Voice activation: Off") },
-                        selected = wakeWordActive,
+                        label = {
+                            Text(
+                                when {
+                                    wakeWordStarting -> "Voice activation: Starting…"
+                                    wakeWordActive -> "Voice activation: On"
+                                    else -> "Voice activation: Off"
+                                }
+                            )
+                        },
+                        selected = wakeWordActive || wakeWordStarting,
                         onClick = {
-                            if (wakeWordActive) {
+                            if (wakeWordActive || wakeWordStarting) {
+                                wakeWordStarting = false
                                 context.stopService(Intent(context, WakeWordService::class.java))
                                 wakeWordActive = false
                             } else wakeWordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
