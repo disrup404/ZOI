@@ -284,7 +284,7 @@ class SetTimerArgs(StrictDeviceActionArgs):
 
 class CreateCalendarEventArgs(StrictDeviceActionArgs):
     title: str = Field(min_length=1, max_length=120)
-    start_at: str | None = Field(default=None, max_length=40)
+    start_at: str = Field(min_length=16, max_length=40)
     end_at: str | None = Field(default=None, max_length=40)
     location: str | None = Field(default=None, max_length=200)
     description: str | None = Field(default=None, max_length=1000)
@@ -296,6 +296,10 @@ class CreateCalendarEventArgs(StrictDeviceActionArgs):
             value = getattr(self, field_name)
             if value is None:
                 continue
+            if field_name == "start_at" and (
+                len(value) < 16 or ("T" not in value and " " not in value)
+            ):
+                raise ValueError("start_at must include both a calendar date and a start time.")
             try:
                 parsed[field_name] = datetime.fromisoformat(value)
             except ValueError as error:
@@ -438,14 +442,14 @@ DEVICE_TOOLS = [
     }},
     {"type": "function", "function": {
         "name": "create_calendar_event",
-        "description": "Open Android's calendar event editor with the event details prefilled. Ask for a title if none can be inferred. start_at and end_at, when supplied, must be local ISO date-time strings like 2026-11-23T14:30:00 without a timezone suffix; the phone's local timezone is used.",
+        "description": "Open Android's calendar event editor with the event details prefilled. Ask for the date and start time if either is missing or ambiguous. start_at is required and must be a local ISO date-time like 2026-11-23T14:30:00 without a timezone suffix; the phone's local timezone is used. end_at is optional; when omitted, Jane prepares a one-hour event. The user reviews and saves the event in Calendar.",
         "parameters": {"type": "object", "properties": {
             "title": {"type": "string", "minLength": 1, "maxLength": 120},
-            "start_at": {"type": "string", "maxLength": 40},
-            "end_at": {"type": "string", "maxLength": 40},
+            "start_at": {"type": "string", "minLength": 16, "maxLength": 40},
+            "end_at": {"type": "string", "minLength": 16, "maxLength": 40},
             "location": {"type": "string", "maxLength": 200},
             "description": {"type": "string", "maxLength": 1000},
-        }, "required": ["title"], "additionalProperties": False},
+        }, "required": ["title", "start_at"], "additionalProperties": False},
     }},
 ]
 
