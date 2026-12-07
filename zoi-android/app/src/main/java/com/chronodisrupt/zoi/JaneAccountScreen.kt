@@ -413,53 +413,6 @@ fun JaneAccountScreen(
                     textContentColor = Color(0xFF9BAABD)
                 )
             }
-                    },
-                    title = { Text("Delete guest data?") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                "This permanently deletes this guest account, its cloud conversations and profile, then clears its local conversation history. Jane will start a fresh guest session. This cannot be undone.",
-                                color = Color(0xFF9BAABD),
-                                fontSize = 13.sp
-                            )
-                            if (guestDeleteError.isNotBlank()) {
-                                Text(guestDeleteError, color = Color(0xFFFF9292), fontSize = 12.sp)
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            enabled = !busy,
-                            onClick = {
-                                busy = true
-                                guestDeleteError = ""
-                                JaneFirebase.deleteGuestAccount { deleted, error ->
-                                    busy = false
-                                    if (deleted) {
-                                        showDeleteGuestDialog = false
-                                        onAccountDeleted()
-                                    } else {
-                                        guestDeleteError = error?.localizedMessage
-                                            ?: "Jane couldn't delete this guest data. Try again."
-                                    }
-                                }
-                            }
-                        ) { Text(if (busy) "DELETING…" else "DELETE GUEST DATA", color = Color(0xFFFF9292)) }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            enabled = !busy,
-                            onClick = {
-                                showDeleteGuestDialog = false
-                                guestDeleteError = ""
-                            }
-                        ) { Text("CANCEL", color = Color(0xFF75C9FF)) }
-                    },
-                    containerColor = Color(0xFF142337),
-                    titleContentColor = Color.White,
-                    textContentColor = Color(0xFF9BAABD)
-                )
-            }
         }
     }
 }
