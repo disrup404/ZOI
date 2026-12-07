@@ -74,6 +74,7 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 
 - [ ] Enable and disable Voice Activation from Jane's settings.
 - [ ] Grant microphone/foreground-service permission when requested.
+- [ ] Confirm the setting shows Starting while the microphone/model initializes, changes to On only after AudioRecord is recording, and returns to Off with a friendly error if startup fails.
 - [ ] Confirm the Sherpa ONNX wake-word listener starts only after the user enables it.
 - [ ] Confirm the listener stops when disabled and does not compete with foreground microphone input.
 - [ ] Stop wake-word listening from its notification, return to Jane, and confirm the Voice Activation toggle updates to Off.
