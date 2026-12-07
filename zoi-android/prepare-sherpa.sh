@@ -40,7 +40,7 @@ fi
 
 # sherpa-onnx requires BPE-tokenized keywords, not raw English phrases.
 cat > "$ASSET_DIR/keywords_raw.txt" <<'PHRASES'
-HELLO JANE
+JANE
 PHRASES
 
 python3 -m pip install --disable-pip-version-check --quiet sherpa-onnx sentencepiece pypinyin
