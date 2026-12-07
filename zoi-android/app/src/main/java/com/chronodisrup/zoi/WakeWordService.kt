@@ -247,6 +247,20 @@ class WakeWordService : Service() {
         } catch (error: Exception) {
             listeningForWakeWord = false
             isRunning = false
+            try {
+                audioRecord?.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                audioRecord?.release()
+            } catch (_: Exception) {
+            }
+            audioRecord = null
+            try {
+                keywordStream?.release()
+            } catch (_: Exception) {
+            }
+            keywordStream = null
             android.util.Log.e("JaneWakeWord", "Wake-word initialization failed", error)
             updateNotification("Voice activation couldn't start. Open Jane and try again.")
         }
