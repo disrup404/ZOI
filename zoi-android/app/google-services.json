@@ -13,7 +13,20 @@
           "package_name": "com.chronodisrupt.zoi"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1065218592714-f7lg4sc1n7512qesou4raucu7vpnrf6t.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chronodisrupt.zoi",
+            "certificate_hash": "38d6c65509d170259f3448d941bbad769fb5761b"
+          }
+        },
+        {
+          "client_id": "1065218592714-51nvfmjp65dtspe9fvt1kll00orrhntl.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyB80Dg-Q2jhaGVvO_MXml4pzPbVhKmB178"
@@ -21,7 +34,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1065218592714-51nvfmjp65dtspe9fvt1kll00orrhntl.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
