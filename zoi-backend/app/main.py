@@ -899,6 +899,25 @@ async def admin_set_user_disabled(
         raise HTTPException(status_code=404, detail="The account could not be updated. Check the UID and try again.")
 
 
+@app.post("/internal/sentry-test")
+async def sentry_test(request: Request, x_sentry_test_key: str | None = Header(default=None)):
+    """Send one controlled test event to Sentry; disabled unless a temporary secret is configured."""
+    expected_key = os.getenv("SENTRY_TEST_TOKEN", "").strip()
+    if not expected_key:
+        raise HTTPException(status_code=404, detail="Not found.")
+    if not x_sentry_test_key or not secrets.compare_digest(x_sentry_test_key, expected_key):
+        raise HTTPException(status_code=404, detail="Not found.")
+    if not _sentry_dsn:
+        raise HTTPException(status_code=503, detail="Error monitoring is not configured.")
+    try:
+        raise RuntimeError("Jane backend Sentry verification test")
+    except RuntimeError as error:
+        event_id = sentry_sdk.capture_exception(error)
+    sentry_sdk.flush(timeout=5)
+    logger.info("sentry_test_event_sent event_id=%s", event_id)
+    return {"status": "sent", "event_id": str(event_id)}
+
+
 @app.get("/health")
 async def health(request: Request):
     started_at = getattr(request.app.state, "started_at", None)
