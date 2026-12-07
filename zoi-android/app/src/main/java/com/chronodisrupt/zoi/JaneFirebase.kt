@@ -62,13 +62,13 @@ object JaneFirebase {
                         .build()
                 ).addOnCompleteListener {
                     saveProfile(user)
-                    sendVerification(user) { error ->
+                    sendEmailVerification { error ->
                         onComplete(if (error == null) user else null, error)
                     }
                 }
             } else {
                 saveProfile(user)
-                sendVerification(user) { error ->
+                sendEmailVerification { error ->
                     onComplete(if (error == null) user else null, error)
                 }
             }
