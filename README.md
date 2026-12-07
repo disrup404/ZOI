@@ -45,7 +45,7 @@ Never commit OpenRouter keys, Firebase service-account credentials, keystores, o
 
 - Canonical application ID: `com.chronodisrup.zoi`.
 - Jane's default-assistant entry point is `MainActivity` handling Android's `ACTION_ASSIST` intent. It opens the voice-input flow.
-- The optional wake phrase is `Hello Jane`. Keyword spotting runs locally through sherpa-onnx, but microphone and detection reliability still require physical-device testing.
+- The optional wake keyword is `Jane`, including natural phrases such as “Hey Jane” or “Jane, open WhatsApp”. Keyword spotting runs locally through sherpa-onnx, but microphone and detection reliability still require physical-device testing.
 - GitHub Actions verifies the package identity and builds the debug and release APK variants.
 - Without the persistent release keystore, CI publishes a temporary-debug-signed `jane-testing-apk` for fresh-install testing only. It cannot be used for in-place upgrades or Play distribution.
 - With all four persistent signing secrets configured, CI publishes the signed release APK and AAB. Only those persistent-key artifacts are suitable for release.
