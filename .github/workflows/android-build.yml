@@ -29,10 +29,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -40,7 +40,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          # AGP 8.13.2 is kept in place; use the newest Gradle 8.x maintenance
+          # release rather than jumping to Gradle 9 without a full AGP migration.
+          gradle-version: "8.14.8"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -100,7 +102,7 @@ jobs:
         run: gradle --no-daemon bundleRelease
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zoi-debug-apk
           path: zoi-android/app/build/outputs/apk/debug/app-debug.apk
@@ -109,7 +111,7 @@ jobs:
 
       - name: Upload signed release APK
         if: steps.signing.outputs.release_signed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jane-release-apk
           path: zoi-android/app/build/outputs/apk/release/app-release.apk
@@ -118,7 +120,7 @@ jobs:
 
       - name: Upload device-testing APK (temporary debug certificate)
         if: steps.signing.outputs.release_signed != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jane-testing-apk
           path: zoi-android/app/build/outputs/apk/release/app-release.apk
@@ -127,7 +129,7 @@ jobs:
 
       - name: Upload signed release app bundle
         if: steps.signing.outputs.release_signed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jane-release-aab
           path: zoi-android/app/build/outputs/bundle/release/app-release.aab
@@ -143,10 +145,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version-file: "zoi-backend/.python-version"
 
@@ -157,6 +159,7 @@ jobs:
 
       - name: Run backend unit tests
         run: python -m unittest discover -s tests -v
+
       - name: Validate admin dashboard JavaScript
         run: node --check admin/app.js
 
