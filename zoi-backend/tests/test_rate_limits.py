@@ -290,6 +290,24 @@ class CalendarActionValidationTests(unittest.TestCase):
                 end_at="2026-12-04T11:00:00",
             )
 
+    def test_calendar_event_requires_start_date_and_time(self):
+        with self.assertRaises(ValueError):
+            main.CreateCalendarEventArgs(title="Meeting")
+
+    def test_calendar_event_rejects_date_without_start_time(self):
+        with self.assertRaises(ValueError):
+            main.CreateCalendarEventArgs(
+                title="Meeting",
+                start_at="2026-12-04",
+            )
+
+    def test_calendar_event_defaults_to_optional_end_time(self):
+        payload = main.CreateCalendarEventArgs(
+            title="Meeting",
+            start_at="2026-12-04T10:00:00",
+        )
+        self.assertIsNone(payload.end_at)
+
     def test_calendar_event_rejects_end_before_start(self):
         with self.assertRaises(ValueError):
             main.CreateCalendarEventArgs(
