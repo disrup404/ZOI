@@ -314,7 +314,8 @@ class MainActivity : ComponentActivity() {
         // Wake the Render backend while the user is opening Jane, rather than
         // making the first chat message pay the cold-start cost.
         warmBackend()
-        val launchedAsAssistant = intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false)
+        val launchedAsAssistant = intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false) ||
+            intent.action == Intent.ACTION_ASSIST
         setContent {
             MaterialTheme {
                 JaneAppRoot(
@@ -780,7 +781,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false)) {
+        if (
+            intent.getBooleanExtra(EXTRA_LAUNCHED_AS_ASSISTANT, false) ||
+            intent.action == Intent.ACTION_ASSIST
+        ) {
             AssistantLaunchEvents.channel.trySend(Unit)
         }
     }
