@@ -86,8 +86,8 @@ Record the device model, Android version, app build/commit, backend URL, and dat
 - [ ] Confirm the overlay can be moved and does not block important Android controls.
 - [ ] Confirm disabling the overlay stops its foreground service.
 - [ ] Stop the overlay service outside Jane, return to the app, and confirm its toggle reflects the actual service state.
-- [ ] Set Jane as the Android default assistant through system settings.
-- [ ] Invoke Jane through the system assistant gesture/button and confirm it opens the Voice screen directly.
+- [ ] Set Jane as the Android default assistant through system settings. The app qualifies through MainActivity's ACTION_ASSIST intent filter and should open the voice-input flow.
+- [ ] Invoke Jane through the system assistant gesture/button with Jane closed and already open; confirm ACTION_ASSIST opens or resumes Jane and starts voice input.
 - [ ] Confirm microphone permission is requested cleanly on first assistant invocation.
 - [ ] Switch the default assistant back to another app and confirm Jane no longer intercepts the assistant gesture.
 
