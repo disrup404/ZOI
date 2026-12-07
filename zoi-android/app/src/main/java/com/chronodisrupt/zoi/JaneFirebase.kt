@@ -62,13 +62,15 @@ object JaneFirebase {
                         .build()
                 ).addOnCompleteListener {
                     saveProfile(user)
-                    sendVerificationQuietly(user)
-                    onComplete(user, null)
+                    sendVerification(user) { error ->
+                        onComplete(if (error == null) user else null, error)
+                    }
                 }
             } else {
                 saveProfile(user)
-                sendVerificationQuietly(user)
-                onComplete(user, null)
+                sendVerification(user) { error ->
+                    onComplete(if (error == null) user else null, error)
+                }
             }
         }.addOnFailureListener { error ->
             onComplete(null, error)
@@ -223,14 +225,6 @@ object JaneFirebase {
                 onComplete(conversations, null)
             }
             .addOnFailureListener { error -> onComplete(null, error) }
-    }
-
-    private fun sendVerificationQuietly(user: FirebaseUser) {
-        if (user.isAnonymous || user.isEmailVerified) return
-        user.sendEmailVerification()
-            .addOnFailureListener { error ->
-                android.util.Log.w("JaneFirebase", "verification_email_send_failed", error)
-            }
     }
 
     private fun saveProfile(user: FirebaseUser) {
