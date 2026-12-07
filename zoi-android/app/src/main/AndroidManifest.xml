@@ -35,6 +35,12 @@
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
+        <!-- Sentry is initialized explicitly in JaneApplication.onCreate(). -->
+        <!-- Prevent its ContentProvider from auto-initializing before Application startup. -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
+
         <service
             android:name=".FloatingRobotService"
             android:exported="false"
