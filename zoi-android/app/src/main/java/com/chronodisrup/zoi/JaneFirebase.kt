@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth

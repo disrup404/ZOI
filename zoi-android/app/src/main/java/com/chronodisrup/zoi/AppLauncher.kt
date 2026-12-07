@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -43,7 +43,7 @@ internal fun findLaunchableApp(
     val apps = resolved
         .mapNotNull { info ->
             val activity = info.activityInfo ?: return@mapNotNull null
-            if (activity.packageName == "com.chronodisrupt.zoi") return@mapNotNull null
+            if (activity.packageName == "com.chronodisrup.zoi") return@mapNotNull null
             val label = info.loadLabel(packageManager)?.toString()?.trim().orEmpty()
             if (label.isBlank()) return@mapNotNull null
             LaunchableApp(label, activity.packageName)

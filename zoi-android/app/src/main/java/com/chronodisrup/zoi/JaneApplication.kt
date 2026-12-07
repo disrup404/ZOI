@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import android.app.Application
 import android.content.pm.ApplicationInfo

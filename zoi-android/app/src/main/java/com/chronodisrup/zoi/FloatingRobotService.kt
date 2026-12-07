@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import android.animation.ValueAnimator
 import android.app.Notification
@@ -194,7 +194,7 @@ class FloatingRobotService : Service() {
 
     companion object {
         @Volatile var isRunning: Boolean = false
-        const val ACTION_STOP = "com.chronodisrupt.zoi.action.STOP_FLOATING_ROBOT"
+        const val ACTION_STOP = "com.chronodisrup.zoi.action.STOP_FLOATING_ROBOT"
         private const val CHANNEL_ID = "zoi_floating_companion"
         private const val NOTIFICATION_ID = 2401
     }
