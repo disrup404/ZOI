@@ -53,6 +53,23 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.FirebaseAuthException
+
+private fun friendlyAuthError(error: Throwable?, fallback: String): String {
+    val code = (error as? FirebaseAuthException)?.errorCode.orEmpty()
+    return when {
+        code.contains("INVALID_EMAIL") -> "That email address doesn't look right."
+        code.contains("EMAIL_ALREADY_IN_USE") -> "An account already exists with that email address."
+        code.contains("WEAK_PASSWORD") -> "Choose a stronger password and try again."
+        code.contains("WRONG_PASSWORD") || code.contains("INVALID_CREDENTIAL") ->
+            "The email or password is incorrect."
+        code.contains("USER_NOT_FOUND") -> "No account was found with that email address."
+        code.contains("TOO_MANY_REQUESTS") -> "There have been too many attempts. Wait a while and try again."
+        error?.javaClass?.simpleName == "FirebaseNetworkException" ->
+            "Jane couldn't connect. Check your internet connection and try again."
+        else -> fallback
+    }
+}
 
 @Composable
 fun JaneAccountScreen(
@@ -146,7 +163,7 @@ fun JaneAccountScreen(
                                         feedback = if (error == null) {
                                             "Verification email sent. Check your inbox and spam folder."
                                         } else {
-                                            error.localizedMessage ?: "Couldn't send the verification email."
+                                            friendlyAuthError(error, "Couldn't send the verification email.")
                                         }
                                         feedbackIsError = error != null
                                     }
@@ -163,7 +180,7 @@ fun JaneAccountScreen(
                                         } else if (task.isSuccessful) {
                                             "Firebase still reports this email as unverified. Open the link in your email, then check again."
                                         } else {
-                                            task.exception?.localizedMessage ?: "Couldn't refresh account status."
+                                            friendlyAuthError(task.exception, "Couldn't refresh account status.")
                                         }
                                         feedbackIsError = !task.isSuccessful
                                     }
@@ -179,7 +196,7 @@ fun JaneAccountScreen(
                         JaneFirebase.signOutToGuest { _, error ->
                             busy = false
                             if (error != null) {
-                                feedback = error.localizedMessage ?: "Couldn't switch to guest mode."
+                                feedback = friendlyAuthError(error, "Couldn't switch to guest mode.")
                                 feedbackIsError = true
                             } else {
                                 feedback = "Switched to a new guest session. Your registered account's cloud history remains saved."
@@ -229,7 +246,7 @@ fun JaneAccountScreen(
                                 JaneFirebase.signInWithGoogle(googleCredential.idToken) { _, error ->
                                     busy = false
                                     if (error != null) {
-                                        feedback = error.localizedMessage ?: "Google sign-in failed. Try again."
+                                        feedback = friendlyAuthError(error, "Google sign-in failed. Try again.")
                                         feedbackIsError = true
                                     } else {
                                         feedback = "Signed in with Google."
@@ -239,7 +256,7 @@ fun JaneAccountScreen(
                                 }
                             } catch (error: Exception) {
                                 busy = false
-                                feedback = error.localizedMessage ?: "Google sign-in was cancelled or couldn't start."
+                                feedback = friendlyAuthError(error, "Google sign-in was cancelled or couldn't start.")
                                 feedbackIsError = true
                             }
                         }
@@ -307,7 +324,7 @@ fun JaneAccountScreen(
                             val complete: (com.google.firebase.auth.FirebaseUser?, Exception?) -> Unit = { updatedUser, error ->
                                 busy = false
                                 if (error != null) {
-                                    feedback = error.localizedMessage ?: "Authentication failed."
+                                    feedback = friendlyAuthError(error, "Authentication failed. Check your details and try again.")
                                     feedbackIsError = true
                                 } else if (updatedUser != null) {
                                     feedback = if (registerMode) "Account created. Your guest account and its conversations have been retained." else "Signed in successfully."
@@ -335,7 +352,7 @@ fun JaneAccountScreen(
                                 busy = true
                                 JaneFirebase.sendPasswordReset(email) { error ->
                                     busy = false
-                                    feedback = if (error == null) "Password reset email sent. Check your inbox." else error.localizedMessage ?: "Couldn't send the reset email."
+                                    feedback = if (error == null) "Password reset email sent. Check your inbox." else friendlyAuthError(error, "Couldn't send the reset email.")
                                     feedbackIsError = error != null
                                 }
                             }
@@ -392,8 +409,7 @@ fun JaneAccountScreen(
                                         showDeleteDialog = false
                                         onAccountDeleted()
                                     } else {
-                                        deleteError = error?.localizedMessage
-                                            ?: "Jane couldn't delete this account. Try again."
+                                        deleteError = friendlyAuthError(error, "Jane couldn't delete this account. Check your password and try again.")
                                     }
                                 }
                             }
@@ -501,7 +517,7 @@ private fun EmailVerificationGate(
                             message = if (task.isSuccessful) {
                                 "Not verified yet. Open the link in your inbox, then check again."
                             } else {
-                                task.exception?.localizedMessage ?: "Couldn't refresh your account. Try again."
+                                friendlyAuthError(task.exception, "Couldn't refresh your account. Try again.")
                             }
                             isError = !task.isSuccessful
                         }
@@ -517,7 +533,7 @@ private fun EmailVerificationGate(
                     JaneFirebase.sendEmailVerification { error ->
                         busy = false
                         message = if (error == null) "A new verification link has been sent. Check your inbox and spam folder."
-                        else error.localizedMessage ?: "Couldn't resend the verification email."
+                        else friendlyAuthError(error, "Couldn't resend the verification email.")
                         isError = error != null
                     }
                 },
