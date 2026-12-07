@@ -8,14 +8,14 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1065218592714:android:a39341a28e28a14fa10933",
+        "mobilesdk_app_id": "1:1065218592714:android:ad7a2c35965a5195a10933",
         "android_client_info": {
           "package_name": "com.chronodisrup.zoi"
         }
       },
       "oauth_client": [
         {
-          "client_id": "1065218592714-f7lg4sc1n7512qesou4raucu7vpnrf6t.apps.googleusercontent.com",
+          "client_id": "1065218592714-hicters4fbvqvibvt3naohtimoktpre3.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.chronodisrup.zoi",
@@ -36,7 +36,7 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "1065218592714-51nvfmjp65dtspe9fvt1kll00orrhntl.apps.googleusercontent.com",
+              "client_id": "1065218592715-51nvfmjp65dtspe9fvt1kll00orrhntl.apps.googleusercontent.com",
               "client_type": 3
             }
           ]
