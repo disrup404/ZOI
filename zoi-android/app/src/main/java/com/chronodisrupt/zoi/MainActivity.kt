@@ -811,7 +811,10 @@ private fun JaneAppRoot(
     }
     val auth = remember { FirebaseAuth.getInstance() }
     var authUser by remember { mutableStateOf(auth.currentUser) }
-    var authReady by remember { mutableStateOf(auth.currentUser != null) }
+    // A persisted anonymous session is retired at every cold app start.
+    // Registered accounts remain signed in normally.
+    var resettingGuestSession by remember { mutableStateOf(auth.currentUser?.isAnonymous == true) }
+    var authReady by remember { mutableStateOf(auth.currentUser != null && auth.currentUser?.isAnonymous != true) }
     var authError by remember { mutableStateOf("") }
     // Consume the system-assistant launch once. A later account switch must
     // not reopen voice or unexpectedly request the microphone again.
@@ -826,11 +829,17 @@ private fun JaneAppRoot(
             val current = firebaseAuth.currentUser
             authUser = current
             if (current != null) {
-                authReady = true
-                authError = ""
+                if (current.isAnonymous && resettingGuestSession) {
+                    authReady = false
+                } else {
+                    authReady = true
+                    authError = ""
+                }
             } else {
                 authReady = false
-                authError = "Jane needs to reconnect your account. Try starting a guest session again."
+                if (!resettingGuestSession) {
+                    authError = "Jane needs to reconnect your account. Try starting a guest session again."
+                }
             }
         }
         auth.addAuthStateListener(listener)
@@ -846,8 +855,46 @@ private fun JaneAppRoot(
     }
 
     LaunchedEffect(Unit) {
-        if (auth.currentUser == null) {
+        val existingUser = auth.currentUser
+        if (existingUser?.isAnonymous == true) {
+            // Guest conversations are temporary. Clear this device's previous
+            // guest cache and retire the previous anonymous Firebase identity.
+            resettingGuestSession = true
+            authReady = false
+            preferences.edit()
+                .remove("chat_sessions")
+                .remove("chat_owner_uid")
+                .remove("chat_owner_is_anonymous")
+                .remove("chat_sessions_${existingUser.uid}")
+                .remove("last_guest_chat_backup")
+                .apply()
+
+            JaneFirebase.deleteGuestAccount { deleted, deleteError ->
+                fun startFreshGuest() {
+                    JaneFirebase.ensureGuest { user, error ->
+                        resettingGuestSession = false
+                        if (error != null) {
+                            authError = error.localizedMessage ?: "Jane couldn't start a fresh guest session."
+                            authReady = false
+                        } else if (user != null) {
+                            authUser = user
+                            authReady = true
+                            authError = ""
+                        }
+                    }
+                }
+                if (!deleted) {
+                    // Never hold the app hostage when cleanup is offline. Local
+                    // guest data is already cleared; the old cloud identity is
+                    // signed out and remote cleanup can be retried separately.
+                    android.util.Log.w("JaneFirebase", "previous_guest_cleanup_incomplete", deleteError)
+                    auth.signOut()
+                }
+                startFreshGuest()
+            }
+        } else if (existingUser == null) {
             JaneFirebase.ensureGuest { user, error ->
+                resettingGuestSession = false
                 if (error != null) {
                     authError = error.localizedMessage ?: "Jane couldn't start a guest session."
                     authReady = false
@@ -857,6 +904,10 @@ private fun JaneAppRoot(
                     authError = ""
                 }
             }
+        } else {
+            authUser = existingUser
+            authReady = true
+            authError = ""
         }
     }
 
@@ -892,8 +943,23 @@ private fun JaneAppRoot(
             user = authUser!!,
             onBack = { },
             onAccountChanged = {
-                auth.currentUser?.reload()?.addOnCompleteListener {
-                    authUser = auth.currentUser
+                val verifiedUser = auth.currentUser
+                verifiedUser?.reload()?.addOnCompleteListener { reloadTask ->
+                    if (reloadTask.isSuccessful) {
+                        // Firebase ID tokens cache email_verified. Force a fresh
+                        // token after verification so the backend sees the new claim.
+                        verifiedUser.getIdToken(true).addOnCompleteListener { tokenTask ->
+                            if (tokenTask.isSuccessful) {
+                                authUser = auth.currentUser
+                            } else {
+                                authError = tokenTask.exception?.localizedMessage
+                                    ?: "Email verified, but Jane couldn't refresh your secure session. Reopen Jane and try again."
+                            }
+                        }
+                    } else {
+                        authError = reloadTask.exception?.localizedMessage
+                            ?: "Jane couldn't refresh your verified account. Try again."
+                    }
                 }
             },
             onAccountDeleted = { authUser = auth.currentUser }
