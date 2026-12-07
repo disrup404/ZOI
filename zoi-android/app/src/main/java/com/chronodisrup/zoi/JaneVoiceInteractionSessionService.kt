@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession

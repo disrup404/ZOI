@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import android.app.Notification
 import android.app.ActivityManager
@@ -595,7 +595,7 @@ class WakeWordService : Service() {
 
     companion object {
         @Volatile var isRunning: Boolean = false
-        const val ACTION_STOP = "com.chronodisrupt.zoi.action.STOP_WAKE_WORD"
+        const val ACTION_STOP = "com.chronodisrup.zoi.action.STOP_WAKE_WORD"
         private const val CHANNEL_ID = "zoi_wake_word"
         private const val NOTIFICATION_ID = 2402
         private const val SAMPLE_RATE = 16000

@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import android.Manifest
 import android.content.Intent
@@ -288,7 +288,7 @@ private fun extractFirstCompleteSentence(text: String): String? {
 
 class MainActivity : ComponentActivity() {
     companion object {
-        const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrupt.zoi.LAUNCHED_AS_ASSISTANT"
+        const val EXTRA_LAUNCHED_AS_ASSISTANT = "com.chronodisrup.zoi.LAUNCHED_AS_ASSISTANT"
     }
 
     private var speechRecognizer: SpeechRecognizer? = null

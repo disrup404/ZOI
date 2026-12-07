@@ -1,4 +1,4 @@
-package com.chronodisrupt.zoi
+package com.chronodisrup.zoi
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -197,8 +197,8 @@ class JaneScreenCaptureService : Service() {
     }
 
     companion object {
-        const val EXTRA_RESULT_CODE = "com.chronodisrupt.zoi.SCREEN_RESULT_CODE"
-        const val EXTRA_RESULT_DATA = "com.chronodisrupt.zoi.SCREEN_RESULT_DATA"
+        const val EXTRA_RESULT_CODE = "com.chronodisrup.zoi.SCREEN_RESULT_CODE"
+        const val EXTRA_RESULT_DATA = "com.chronodisrup.zoi.SCREEN_RESULT_DATA"
         private const val CHANNEL_ID = "jane_screen_capture"
         private const val NOTIFICATION_ID = 7301
     }
