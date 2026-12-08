@@ -92,7 +92,10 @@ def _provider_error_metadata(response) -> dict:
 def _apply_model_fallbacks(body: dict, mode: str, primary_model: str) -> list[str]:
     fallbacks = _fallback_models_for(mode, primary_model)
     if fallbacks:
-        # OpenRouter tries these models in order only when the primary fails.
+        # OpenRouter's Chat Completions fallback format uses "models" instead
+        # of "model". The first entry is the primary; later entries are tried
+        # only if the earlier model cannot complete the request.
+        body.pop("model", None)
         body["models"] = [primary_model, *fallbacks]
     return fallbacks
 
