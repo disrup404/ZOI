@@ -627,7 +627,7 @@ class ChatStreamingTests(unittest.IsolatedAsyncioTestCase):
             response = await main.chat(payload, request, "user-stream")
         events = self.parse_sse(await self.collect_sse(response))
         self.assertEqual(events[0][0], "error")
-        self.assertIn("could not complete", events[0][1]["detail"])
+        self.assertIn("couldn't complete", events[0][1]["detail"])
         self.assertTrue(events[0][1]["retryable"])
 
 
