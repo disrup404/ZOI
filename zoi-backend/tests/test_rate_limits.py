@@ -627,4 +627,66 @@ class ChatStreamingTests(unittest.IsolatedAsyncioTestCase):
             response = await main.chat(payload, request, "user-stream")
         events = self.parse_sse(await self.collect_sse(response))
         self.assertEqual(events[0][0], "error")
-        self.assertIn("502", events[0][1]["detail"])
+        self.assertIn("could not complete", events[0][1]["detail"])
+        self.assertTrue(events[0][1]["retryable"])
+
+
+
+class OpenRouterFallbackConfigurationTests(unittest.TestCase):
+    def test_mode_specific_fallbacks_take_precedence(self):
+        with patch.dict("os.environ", {
+            "OPENROUTER_CODE_FALLBACK_MODELS": "provider/backup-a, provider/backup-b",
+            "OPENROUTER_FALLBACK_MODELS": "provider/global-backup",
+        }):
+            self.assertEqual(
+                main._fallback_models_for("code", "provider/primary"),
+                ["provider/backup-a", "provider/backup-b"],
+            )
+
+    def test_global_fallback_is_used_when_mode_specific_is_empty(self):
+        with patch.dict("os.environ", {
+            "OPENROUTER_CHAT_FALLBACK_MODELS": "",
+            "OPENROUTER_FALLBACK_MODELS": "provider/backup",
+        }):
+            self.assertEqual(
+                main._fallback_models_for("chat", "provider/primary"),
+                ["provider/backup"],
+            )
+
+    def test_fallbacks_remove_primary_duplicates_and_limit_to_three(self):
+        with patch.dict("os.environ", {
+            "OPENROUTER_CHAT_FALLBACK_MODELS": "provider/primary,provider/a,provider/a,provider/b,provider/c,provider/d",
+        }):
+            self.assertEqual(
+                main._fallback_models_for("chat", "provider/primary"),
+                ["provider/a", "provider/b", "provider/c"],
+            )
+
+    def test_model_fallbacks_are_added_to_openrouter_request_in_priority_order(self):
+        body = {"model": "provider/primary"}
+        with patch.dict("os.environ", {"OPENROUTER_CHAT_FALLBACK_MODELS": "provider/backup"}):
+            configured = main._apply_model_fallbacks(body, "chat", "provider/primary")
+        self.assertEqual(configured, ["provider/backup"])
+        self.assertEqual(body["models"], ["provider/primary", "provider/backup"])
+
+    def test_provider_error_metadata_excludes_provider_message_and_request_content(self):
+        class FakeResponse:
+            status_code = 429
+            headers = {"x-request-id": "request-123"}
+
+            def json(self):
+                return {
+                    "error": {
+                        "type": "rate_limit",
+                        "code": 429,
+                        "message": "private prompt text must not be logged",
+                        "metadata": {"provider_name": "Example Provider", "provider_code": "LIMITED"},
+                    }
+                }
+
+        result = main._provider_error_metadata(FakeResponse())
+        self.assertEqual(result["error_type"], "rate_limit")
+        self.assertEqual(result["error_code"], "429")
+        self.assertEqual(result["provider_name"], "Example Provider")
+        self.assertEqual(result["request_id"], "request-123")
+        self.assertNotIn("message", result)
