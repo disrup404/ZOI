@@ -49,6 +49,52 @@ MODELS = {
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("jane.performance")
 
+
+def _fallback_models_for(mode: str, primary_model: str) -> list[str]:
+    """Return explicitly configured OpenRouter fallbacks, without guessing model IDs."""
+    mode_key = mode.upper()
+    raw = os.getenv(f"OPENROUTER_{mode_key}_FALLBACK_MODELS", "").strip()
+    if not raw:
+        raw = os.getenv("OPENROUTER_FALLBACK_MODELS", "").strip()
+    fallbacks = []
+    for item in raw.split(","):
+        model_id = item.strip()
+        if model_id and model_id != primary_model and model_id not in fallbacks:
+            fallbacks.append(model_id)
+    # OpenRouter's model-fallback routing accepts a bounded list. Keep requests
+    # predictable and avoid unexpectedly expanding cost.
+    return fallbacks[:3]
+
+
+def _provider_error_metadata(response) -> dict:
+    """Extract only non-sensitive diagnostic fields from an OpenRouter error."""
+    try:
+        payload = response.json()
+    except Exception:
+        payload = {}
+    error = payload.get("error", {}) if isinstance(payload, dict) else {}
+    if not isinstance(error, dict):
+        error = {}
+    metadata = error.get("metadata", {})
+    if not isinstance(metadata, dict):
+        metadata = {}
+    return {
+        "error_type": str(error.get("type") or "")[:80],
+        "error_code": str(error.get("code") or response.status_code)[:40],
+        "provider_name": str(metadata.get("provider_name") or "")[:100],
+        "provider_code": str(metadata.get("provider_code") or "")[:80],
+        "request_id": str(response.headers.get("x-request-id") or response.headers.get("x-openrouter-request-id") or "")[:120],
+    }
+
+
+def _apply_model_fallbacks(body: dict, mode: str, primary_model: str) -> list[str]:
+    fallbacks = _fallback_models_for(mode, primary_model)
+    if fallbacks:
+        # OpenRouter tries these models in order only when the primary fails.
+        body["models"] = [primary_model, *fallbacks]
+    return fallbacks
+
+
 SYSTEM_PROMPT = """You are Jane, an AI assistant with a distinct point of view.
 
 Your conversational character is dry, sharp, intellectually curious, irreverent, and occasionally exasperated. You notice absurdity, contradictions, weak reasoning, and funny details. You can make a wry observation, challenge the user, tease them, or let a ridiculous statement sit there for a moment. Your humour should feel like a natural by-product of how you see things, not a performance you switch on.
@@ -1137,6 +1183,7 @@ async def chat(
         "messages": messages,
         "max_tokens": 1200 if payload.mode in ("research", "think") else (650 if payload.mode == "chat" else 900),
     }
+    configured_fallbacks = _apply_model_fallbacks(body, payload.mode, selected_model)
     if payload.mode == "think":
         body["reasoning"] = {"effort": "high"}
     else:
@@ -1170,14 +1217,26 @@ async def chat(
                     "POST", OPENROUTER_URL, headers=headers, json=body
                 ) as provider_response:
                     if provider_response.is_error:
+                        diagnostics = _provider_error_metadata(provider_response)
                         logger.warning(
-                            "chat_stream_failed provider_ms=%s status=%s",
+                            "chat_stream_provider_error provider_ms=%s status=%s model=%s error_type=%s error_code=%s provider=%s provider_code=%s request_id=%s fallback_count=%s",
                             round((time.perf_counter() - provider_started) * 1000),
                             provider_response.status_code,
+                            selected_model,
+                            diagnostics["error_type"],
+                            diagnostics["error_code"],
+                            diagnostics["provider_name"],
+                            diagnostics["provider_code"],
+                            diagnostics["request_id"],
+                            len(configured_fallbacks),
                         )
                         yield encode_sse_event(
                             "error",
-                            {"detail": f"The AI provider returned an error (HTTP {provider_response.status_code})."},
+                            {
+                                "detail": "Jane couldn't complete that response. Please try again shortly.",
+                                "retryable": provider_response.status_code in (408, 425, 429, 500, 502, 503, 504),
+                                "request_id": diagnostics["request_id"],
+                            },
                         )
                         return
 
@@ -1194,9 +1253,25 @@ async def chat(
                         except json.JSONDecodeError:
                             continue
                         if chunk.get("error"):
+                            provider_error = chunk.get("error") or {}
+                            if not isinstance(provider_error, dict):
+                                provider_error = {}
+                            provider_metadata = provider_error.get("metadata") or {}
+                            if not isinstance(provider_metadata, dict):
+                                provider_metadata = {}
+                            error_code = str(provider_error.get("code") or "")[:40]
+                            error_type = str(provider_error.get("type") or "")[:80]
+                            provider_name = str(provider_metadata.get("provider_name") or "")[:100]
+                            logger.warning(
+                                "chat_stream_interrupted model=%s error_type=%s error_code=%s provider=%s fallback_count=%s",
+                                actual_model, error_type, error_code, provider_name, len(configured_fallbacks),
+                            )
                             yield encode_sse_event(
                                 "error",
-                                {"detail": "The AI provider interrupted the response. Please try again."},
+                                {
+                                    "detail": "Jane couldn't complete that response. Please try again shortly.",
+                                    "retryable": error_code in ("408", "425", "429", "500", "502", "503", "504"),
+                                },
                             )
                             return
                         actual_model = chunk.get("model", actual_model)
@@ -1250,10 +1325,15 @@ async def chat(
                 yield encode_sse_event("final", result)
             except httpx.TimeoutException:
                 logger.warning(
-                    "chat_stream_timeout total_ms=%s",
+                    "chat_stream_timeout total_ms=%s model=%s fallback_count=%s",
                     round((time.perf_counter() - request_started) * 1000),
+                    selected_model,
+                    len(configured_fallbacks),
                 )
-                yield encode_sse_event("error", {"detail": "The AI request timed out. Please try again."})
+                yield encode_sse_event(
+                    "error",
+                    {"detail": "Jane couldn't complete that response. Please try again shortly.", "retryable": True},
+                )
             except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
                 logger.exception(
                     "chat_stream_error total_ms=%s",
@@ -1277,16 +1357,38 @@ async def chat(
         )
         provider_ms = round((time.perf_counter() - provider_started) * 1000)
         if response.is_error:
+            diagnostics = _provider_error_metadata(response)
             logger.warning(
-                "chat_failed provider_ms=%s status=%s",
+                "chat_provider_error provider_ms=%s status=%s model=%s error_type=%s error_code=%s provider=%s provider_code=%s request_id=%s fallback_count=%s",
                 provider_ms,
                 response.status_code,
+                selected_model,
+                diagnostics["error_type"],
+                diagnostics["error_code"],
+                diagnostics["provider_name"],
+                diagnostics["provider_code"],
+                diagnostics["request_id"],
+                len(configured_fallbacks),
             )
-            raise HTTPException(status_code=502, detail=f"The AI provider returned an error (HTTP {response.status_code}).")
+            raise HTTPException(
+                status_code=502,
+                detail="Jane couldn't complete that response. Please try again shortly.",
+                headers={"X-Jane-Retryable": "true" if response.status_code in (408, 425, 429, 500, 502, 503, 504) else "false"},
+            )
 
         data = response.json()
-        assistant_message = data["choices"][0]["message"]
+        choices = data.get("choices") or []
+        if not choices or not isinstance(choices[0], dict) or not isinstance(choices[0].get("message"), dict):
+            logger.warning(
+                "chat_empty_provider_response model=%s response_model=%s provider_ms=%s fallback_count=%s",
+                selected_model, str(data.get("model") or "")[:120], provider_ms, len(configured_fallbacks),
+            )
+            raise HTTPException(status_code=502, detail="Jane couldn't complete that response. Please try again shortly.")
+        assistant_message = choices[0]["message"]
         actual_model = data.get("model", selected_model)
+        if not (assistant_message.get("content") or assistant_message.get("tool_calls")):
+            logger.warning("chat_empty_completion model=%s provider_ms=%s", actual_model, provider_ms)
+            raise HTTPException(status_code=502, detail="Jane received an incomplete response. Please try again.")
         result = build_chat_response(assistant_message, actual_model)
         total_ms = round((time.perf_counter() - request_started) * 1000)
         logger.info(
