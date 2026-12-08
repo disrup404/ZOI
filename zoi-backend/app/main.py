@@ -84,7 +84,7 @@ def _provider_error_metadata(response) -> dict:
     # Provider messages are useful for diagnosis, but never log credentials or
     # unbounded response content.
     import re
-    message = re.sub(r"(?i)bearer\\s+\\S+", "Bearer [REDACTED]", message)
+    message = re.sub(r"(?i)bearer\s+\S+", "Bearer [REDACTED]", message)
     message = re.sub(r"sk-or-v1-[A-Za-z0-9_-]+", "[REDACTED_KEY]", message)
     message = " ".join(message.split())[:300]
     return {
