@@ -78,12 +78,14 @@ def _provider_error_metadata(response) -> dict:
     metadata = error.get("metadata", {})
     if not isinstance(metadata, dict):
         metadata = {}
+    response_headers = getattr(response, "headers", {}) or {}
+    status_code = getattr(response, "status_code", 0)
     return {
         "error_type": str(error.get("type") or "")[:80],
-        "error_code": str(error.get("code") or response.status_code)[:40],
+        "error_code": str(error.get("code") or status_code)[:40],
         "provider_name": str(metadata.get("provider_name") or "")[:100],
         "provider_code": str(metadata.get("provider_code") or "")[:80],
-        "request_id": str(response.headers.get("x-request-id") or response.headers.get("x-openrouter-request-id") or "")[:120],
+        "request_id": str(response_headers.get("x-request-id") or response_headers.get("x-openrouter-request-id") or "")[:120],
     }
 
 
