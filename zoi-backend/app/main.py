@@ -80,9 +80,17 @@ def _provider_error_metadata(response) -> dict:
         metadata = {}
     response_headers = getattr(response, "headers", {}) or {}
     status_code = getattr(response, "status_code", 0)
+    message = str(error.get("message") or "")
+    # Provider messages are useful for diagnosis, but never log credentials or
+    # unbounded response content.
+    import re
+    message = re.sub(r"(?i)bearer\\s+\\S+", "Bearer [REDACTED]", message)
+    message = re.sub(r"sk-or-v1-[A-Za-z0-9_-]+", "[REDACTED_KEY]", message)
+    message = " ".join(message.split())[:300]
     return {
         "error_type": str(error.get("type") or "")[:80],
         "error_code": str(error.get("code") or status_code)[:40],
+        "error_message": message,
         "provider_name": str(metadata.get("provider_name") or "")[:100],
         "provider_code": str(metadata.get("provider_code") or "")[:80],
         "request_id": str(response_headers.get("x-request-id") or response_headers.get("x-openrouter-request-id") or "")[:120],
@@ -1226,14 +1234,19 @@ async def chat(
                     "POST", OPENROUTER_URL, headers=headers, json=body
                 ) as provider_response:
                     if provider_response.is_error:
+                        # httpx streaming responses have no readable body until
+                        # aread() is called. Without this, response.json() raises
+                        # ResponseNotRead and silently erases the provider reason.
+                        await provider_response.aread()
                         diagnostics = _provider_error_metadata(provider_response)
                         logger.warning(
-                            "chat_stream_provider_error provider_ms=%s status=%s model=%s error_type=%s error_code=%s provider=%s provider_code=%s request_id=%s fallback_count=%s",
+                            "chat_stream_provider_error provider_ms=%s status=%s model=%s error_type=%s error_code=%s error_message=%s provider=%s provider_code=%s request_id=%s fallback_count=%s",
                             round((time.perf_counter() - provider_started) * 1000),
                             provider_response.status_code,
                             selected_model,
                             diagnostics["error_type"],
                             diagnostics["error_code"],
+                            diagnostics["error_message"],
                             diagnostics["provider_name"],
                             diagnostics["provider_code"],
                             diagnostics["request_id"],
