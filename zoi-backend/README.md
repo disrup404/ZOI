@@ -14,6 +14,8 @@ Set these environment variables in the Render service:
 
 Optional:
 - `OPENROUTER_MODEL` (defaults to `openrouter/auto`)
+- `OPENROUTER_CHAT_FALLBACK_MODELS`, `OPENROUTER_WRITE_FALLBACK_MODELS`, `OPENROUTER_CODE_FALLBACK_MODELS`, `OPENROUTER_RESEARCH_FALLBACK_MODELS`, and `OPENROUTER_THINK_FALLBACK_MODELS` (optional comma-separated model IDs, tried in order if the primary model fails)
+- `OPENROUTER_FALLBACK_MODELS` (optional shared fallback list used when a mode-specific list is empty)
 - `EDGE_TTS_VOICE` (defaults to `en-US-AriaNeural`)
 
 Check `/health` after deployment. It should return status `ok` and indicate whether the AI provider key is configured.
