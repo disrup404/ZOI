@@ -668,6 +668,14 @@ class OpenRouterFallbackConfigurationTests(unittest.TestCase):
             configured = main._apply_model_fallbacks(body, "chat", "provider/primary")
         self.assertEqual(configured, ["provider/backup"])
         self.assertEqual(body["models"], ["provider/primary", "provider/backup"])
+        self.assertNotIn("model", body)
+
+    def test_request_keeps_single_model_when_no_fallbacks_are_configured(self):
+        with patch.dict(os.environ, {}, clear=True):
+            body = {"model": "provider/primary"}
+            configured = main._apply_model_fallbacks(body, "chat", "provider/primary")
+        self.assertEqual(configured, [])
+        self.assertEqual(body, {"model": "provider/primary"})
 
     def test_provider_error_metadata_excludes_provider_message_and_request_content(self):
         class FakeResponse:
