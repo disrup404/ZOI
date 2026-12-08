@@ -982,6 +982,9 @@ async def health(request: Request):
         "voice_configured": True,
         "voice": os.getenv("EDGE_TTS_VOICE", "en-US-AriaNeural"),
         "models": MODELS,
+        "model_fallbacks_configured": {
+            mode: len(_fallback_models_for(mode, MODELS[mode])) for mode in MODELS
+        },
         "uptime_seconds": uptime_seconds,
         "rate_limit_backend": getattr(request.app.state, "rate_limit_backend", "process-local"),
         "app_check_required": getattr(request.app.state, "app_check_required", False),
@@ -1214,6 +1217,7 @@ async def chat(
             reply_parts = []
             tool_calls = {}
             actual_model = selected_model
+            saw_done = False
             try:
                 async with request.app.state.http_client.stream(
                     "POST", OPENROUTER_URL, headers=headers, json=body
@@ -1249,6 +1253,7 @@ async def chat(
                         if not data_line:
                             continue
                         if data_line == "[DONE]":
+                            saw_done = True
                             break
                         try:
                             chunk = json.loads(data_line)
@@ -1309,20 +1314,39 @@ async def chat(
                                 entry["function"]["name"] += function_delta.get("name") or ""
                                 entry["function"]["arguments"] += function_delta.get("arguments") or ""
 
+                if not saw_done:
+                    logger.warning(
+                        "chat_stream_incomplete model=%s received_text=%s received_tool_calls=%s",
+                        actual_model, bool(reply_parts), bool(tool_calls),
+                    )
+                    yield encode_sse_event(
+                        "error",
+                        {"detail": "Jane's response was interrupted before completion. Please retry.", "retryable": True},
+                    )
+                    return
+
                 assistant_message = {
                     "content": "".join(reply_parts),
                     "tool_calls": [tool_calls[index] for index in sorted(tool_calls)],
                 }
+                if not (assistant_message["content"] or assistant_message["tool_calls"]):
+                    logger.warning("chat_stream_empty_completion model=%s", actual_model)
+                    yield encode_sse_event(
+                        "error",
+                        {"detail": "Jane received an empty response. Please retry.", "retryable": True},
+                    )
+                    return
                 result = build_chat_response(assistant_message, actual_model)
                 provider_ms = round((time.perf_counter() - provider_started) * 1000)
                 total_ms = round((time.perf_counter() - request_started) * 1000)
                 logger.info(
-                    "chat_stream_completed provider_ms=%s first_token_ms=%s total_ms=%s model=%s history_messages=%s",
+                    "chat_stream_completed provider_ms=%s first_token_ms=%s total_ms=%s model=%s history_messages=%s fallback_count=%s",
                     provider_ms,
                     first_token_ms,
                     total_ms,
                     actual_model,
                     len(payload.history),
+                    len(configured_fallbacks),
                 )
                 yield encode_sse_event("final", result)
             except httpx.TimeoutException:
